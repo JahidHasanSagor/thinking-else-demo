@@ -80,6 +80,19 @@ export default function App() {
   const costOf = (d: DocSummary) => (d.extraction?.meta.cost_usd ?? 0) + (d.assessment?.meta.cost_usd ?? 0)
   const totalCost = docs.reduce((s, d) => s + costOf(d), 0)
   const stepDone = [docs.length > 0, extracted.length > 0, assessed.length > 0, assessed.length > 1, assessed.length > 0]
+  const stepState = [
+    docs.length ? `${docs.length} loaded` : 'not started',
+    docs.length ? `${extracted.length} of ${docs.length} profiled` : 'waiting for documents',
+    extracted.length ? `${assessed.length} of ${extracted.length} scored` : 'waiting for profiles',
+    assessed.length > 1 ? `${assessed.length} ranked` : 'needs 2 scored projects',
+    assessed.length ? `${assessed.length} reports ready` : 'nothing to export yet',
+  ]
+  const stepHead = (i: number, label: string) => (
+    <div className="eyebrow-row">
+      <span className="eyebrow">Step 0{i + 1} · {label}</span>
+      <span className={`chip ${stepDone[i] ? 'done' : ''}`}>{stepState[i]}</span>
+    </div>
+  )
 
   if (backendDown) {
     return (
@@ -114,7 +127,7 @@ export default function App() {
         {/* 01 INGEST -------------------------------------------------------- */}
         <section className="step" id="documents">
           <div className="sec-head">
-            <div><div className="eyebrow">Step 01 · Ingest</div><h2>Bring in the documents.</h2></div>
+            <div>{stepHead(0, 'Ingest')}<h2>Bring in the documents.</h2></div>
             <p className="desc">Abstracts, grant summaries or pitch text. PDFs are converted to text, and each document is identified by a hash of its content so it is never stored twice.<span className="src">ingest.py · pdfplumber</span></p>
           </div>
 
@@ -182,7 +195,7 @@ export default function App() {
         {/* 02 EXTRACT ------------------------------------------------------- */}
         <section className="step" id="profiles">
           <div className="sec-head">
-            <div><div className="eyebrow">Step 02 · Extract</div><h2>Structured, evidence-backed profiles.</h2></div>
+            <div>{stepHead(1, 'Extract')}<h2>Structured, evidence-backed profiles.</h2></div>
             <p className="desc">Every field is either supported by a verbatim quote or marked as not stated. Each quote is then checked against the source text, so invented evidence is flagged in red.<span className="src">LLM call 1 · prompts/extract.md · schemas.py</span></p>
           </div>
           {docs.length === 0 ? <div className="locked">Add documents in step 01 first.</div> : (
@@ -201,7 +214,7 @@ export default function App() {
         {/* 03 ASSESS -------------------------------------------------------- */}
         <section className="step" id="scores">
           <div className="sec-head">
-            <div><div className="eyebrow">Step 03 · Assess</div><h2>Scored against a transparent rubric.</h2></div>
+            <div>{stepHead(2, 'Assess')}<h2>Scored against a transparent rubric.</h2></div>
             <p className="desc">Each dimension gets 1 to 5 against written anchors, with a rationale and cited evidence. The overall figure is a weighted sum computed in code, never by the model.<span className="src">LLM call 2 · prompts/assess.md · config/rubric.yaml</span></p>
           </div>
           {extracted.length === 0 || !rubric ? <div className="locked">Extract at least one profile in step 02 first.</div> : (
@@ -224,7 +237,7 @@ export default function App() {
         {/* 04 COMPARE ------------------------------------------------------- */}
         <section className="step" id="portfolio">
           <div className="sec-head">
-            <div><div className="eyebrow">Step 04 · Compare</div><h2>The portfolio, side by side.</h2></div>
+            <div>{stepHead(3, 'Compare')}<h2>The portfolio, side by side.</h2></div>
             <p className="desc">All scored projects in one pandas DataFrame, ranked by the weighted overall score. Changing a weight in the rubric re-ranks without a new API call.<span className="src">compare.py · pandas</span></p>
           </div>
           {compare && compare.rows.length > 1 && rubric
@@ -235,7 +248,7 @@ export default function App() {
         {/* 05 REPORT -------------------------------------------------------- */}
         <section className="step" id="export">
           <div className="sec-head">
-            <div><div className="eyebrow">Step 05 · Report</div><h2>Take it with you.</h2></div>
+            <div>{stepHead(4, 'Report')}<h2>Take it with you.</h2></div>
             <p className="desc">A one-page profile per project for a funder, and the full portfolio as a spreadsheet for further analysis.<span className="src">report.py · Jinja2 · openpyxl</span></p>
           </div>
           {assessed.length === 0 ? <div className="locked">Nothing scored yet.</div> : (
