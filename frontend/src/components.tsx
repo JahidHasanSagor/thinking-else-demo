@@ -116,7 +116,7 @@ export function RubricPanel({ rubric }: { rubric: Rubric }) {
   return (
     <div className="rubric-toggle">
       <button className="text-btn" onClick={() => setOpen(!open)}>
-        {open ? 'Hide' : 'Show'} rubric v{rubric.version} (config/rubric.yaml)
+        {open ? 'Hide' : 'Show'} the rubric v{rubric.version} (config/rubric.yaml)
       </button>
       {open && (
         <div className="rubric">
@@ -164,10 +164,10 @@ export function ScoreRow({ doc, dims, onRerun, busy }: { doc: DocSummary; dims: 
             <div>
               <ResponsiveContainer width="100%" height={270}>
                 <RadarChart data={radar} outerRadius="68%" margin={{ top: 10, right: 30, bottom: 10, left: 30 }}>
-                  <PolarGrid stroke="#dcdad4" />
+                  <PolarGrid stroke="#e6e3dc" />
                   <PolarAngleAxis dataKey="dim" tick={{ fontSize: 11, fill: '#3a3a3a' }} />
                   <PolarRadiusAxis domain={[0, 5]} tickCount={6} tick={false} axisLine={false} />
-                  <Radar dataKey="score" stroke={INK} strokeWidth={1.5} fill={INK} fillOpacity={0.08} />
+                  <Radar dataKey="score" stroke="#4a3ab0" strokeWidth={1.75} fill="#9483dc" fillOpacity={0.22} />
                 </RadarChart>
               </ResponsiveContainer>
               <p className="summary">{a.summary}</p>
@@ -207,7 +207,7 @@ export function Portfolio({ data, dims }: { data: CompareData; dims: Dimension[]
   }))
   return (
     <>
-      <div className="table-wrap">
+      <div className="panel table-wrap">
         <table className="compare">
           <thead>
             <tr>
@@ -240,12 +240,12 @@ export function Portfolio({ data, dims }: { data: CompareData; dims: Dimension[]
         </table>
       </div>
 
-      <div className="figure">
+      <div className="panel panel-pad figure">
         <div>
           <h3>Maturity against market potential</h3>
           <ResponsiveContainer width="100%" height={360}>
             <ScatterChart margin={{ top: 10, right: 16, bottom: 34, left: 4 }}>
-              <ReferenceArea x1={3} x2={5.5} y1={3} y2={5.5} fill="#2f6a46" fillOpacity={0.06} stroke="none" />
+              <ReferenceArea x1={3} x2={5.5} y1={3} y2={5.5} fill="#cfc6f5" fillOpacity={0.35} stroke="none" />
               <CartesianGrid stroke="#ecebe7" />
               <XAxis type="number" dataKey="x" domain={[0.5, 5.5]} ticks={[1, 2, 3, 4, 5]} stroke="#111"
                 label={{ value: 'Technology maturity', position: 'bottom', offset: 14, fill: '#3a3a3a', fontSize: 12 }} />
