@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, pool } from './api'
-import { Cell, Portfolio, ProfileRow, RubricPanel, ScoreRow } from './components'
+import { Portfolio, ProfileRow, RubricPanel, ScoreRow } from './components'
 import type { CompareData, DocSummary, Rubric, Status } from './types'
 
 type Busy = Record<string, 'extract' | 'assess' | undefined>
 
 const STEPS = [
-  { id: 'documents', title: 'Ingest', text: 'Upload PDFs or paste abstracts, grant summaries and pitch text.' },
-  { id: 'profiles', title: 'Extract', text: 'An LLM builds a structured profile. Every claim cites a verbatim quote.' },
-  { id: 'scores', title: 'Assess', text: 'Six rubric dimensions scored 1 to 5 with rationale and evidence.' },
-  { id: 'portfolio', title: 'Compare', text: 'Rank projects and map maturity against market potential.' },
-  { id: 'export', title: 'Report', text: 'One-page profiles plus CSV and Excel for the whole portfolio.' },
+  { id: 'documents', title: 'Ingest' },
+  { id: 'profiles', title: 'Extract' },
+  { id: 'scores', title: 'Assess' },
+  { id: 'portfolio', title: 'Compare' },
+  { id: 'export', title: 'Report' },
 ]
 
 export default function App() {
@@ -72,32 +72,13 @@ export default function App() {
     setCompare(await api.compare())
   }
 
-  const loadSamplesAndGo = async () => {
-    await addResult(api.loadSamples())
-    document.getElementById('profiles')?.scrollIntoView()
-  }
-
-  // ---- derived numbers for the overview -----------------------------------
   const extracted = docs.filter((d) => d.extraction)
   const assessed = docs.filter((d) => d.assessment)
   const pendingExtract = docs.length - extracted.length
   const pendingScore = extracted.length - assessed.length
   const working = Object.values(busy).filter(Boolean).length
   const costOf = (d: DocSummary) => (d.extraction?.meta.cost_usd ?? 0) + (d.assessment?.meta.cost_usd ?? 0)
-  const timeOf = (d: DocSummary) => (d.extraction?.meta.latency_s ?? 0) + (d.assessment?.meta.latency_s ?? 0)
   const totalCost = docs.reduce((s, d) => s + costOf(d), 0)
-  const groundings = docs.flatMap((d) => [d.extraction?.grounding, d.assessment?.grounding]).filter((g) => g != null)
-  const qTotal = groundings.reduce((s, g) => s + g.total, 0)
-  const qFound = groundings.reduce((s, g) => s + g.found, 0)
-  const avgCost = assessed.length ? assessed.reduce((s, d) => s + costOf(d), 0) / assessed.length : null
-  const avgTime = assessed.length ? assessed.reduce((s, d) => s + timeOf(d), 0) / assessed.length : null
-  const stepState = [
-    docs.length ? `${docs.length} loaded` : 'waiting',
-    extracted.length ? `${extracted.length} of ${docs.length} profiled` : 'waiting',
-    assessed.length ? `${assessed.length} scored` : 'waiting',
-    assessed.length > 1 ? `${assessed.length} ranked` : 'needs 2 scored',
-    assessed.length ? 'ready' : 'waiting',
-  ]
   const stepDone = [docs.length > 0, extracted.length > 0, assessed.length > 0, assessed.length > 1, assessed.length > 0]
 
   if (backendDown) {
@@ -119,89 +100,15 @@ export default function App() {
       {/* ---- top bar -------------------------------------------------------- */}
       <div className={`topbar ${scrolled ? 'scrolled' : ''}`}>
         <div className="wrap">
-          <a href="#top" className="wordmark">Innovation Potential Assessor<small>prepared for Else Thinking</small></a>
+          <a href="#documents" className="wordmark">Else Thinking<small>Interview demo · Data &amp; AI trainee</small></a>
           <nav className="topnav">
             {STEPS.map((s, i) => (
               <a key={s.id} href={`#${s.id}`} className={stepDone[i] ? 'done' : ''}>{s.title}<span className="c">0{i + 1}</span></a>
             ))}
           </nav>
-          <div className="conn">{conn}</div>
+          <div className="conn">{conn}{status && <span className="spend"> · ${totalCost.toFixed(3)}{working > 0 && ` · ${working} running`}</span>}</div>
         </div>
       </div>
-
-      {/* ---- hero ----------------------------------------------------------- */}
-      <header className="hero" id="top">
-        <div className="wrap">
-          <div className="eyebrow">Interview demo · Data &amp; AI trainee · Else Thinking</div>
-          <h1>From research document to comparable innovation potential.</h1>
-          <p className="lede">
-            A working prototype of an LLM workflow that reads project documents, extracts an evidence-backed profile,
-            scores it against a transparent rubric and ranks a portfolio side by side, with cost, latency and
-            hallucination checks visible at every step.
-          </p>
-          <div className="actions">
-            <button className="btn" onClick={loadSamplesAndGo}>Load sample projects →</button>
-            <a className="btn ghost" href="#how">How it works</a>
-          </div>
-          <p className="hero-note">
-            Independent prototype built by a candidate. Not affiliated with or endorsed by Else Thinking; the rubric is my own
-            illustrative assumption and is configured in a single YAML file.
-          </p>
-        </div>
-      </header>
-
-      {/* ---- how it works --------------------------------------------------- */}
-      <section className="how" id="how">
-        <div className="wrap">
-          <div className="eyebrow">How it works</div>
-          <h2>Five steps, two LLM calls, every number traceable to a quote.</h2>
-          <div className="steps">
-            {STEPS.map((s, i) => (
-              <a key={s.id} href={`#${s.id}`} className={stepDone[i] ? 'done' : ''}>
-                <div className="num">0{i + 1}</div>
-                <h3>{s.title}</h3>
-                <p>{s.text}</p>
-                <div className="state">{stepDone[i] ? '● ' : '○ '}{stepState[i]}</div>
-              </a>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ---- at a glance ---------------------------------------------------- */}
-      <section className="glance">
-        <div className="wrap">
-          <div className="eyebrow">At a glance</div>
-          <h2>{assessed.length ? 'Where the portfolio stands right now.' : 'Live numbers appear here as you run the pipeline.'}</h2>
-          <div className="kpis">
-            <div className="kpi"><div className="v">{docs.length}</div><div className="l">Documents</div></div>
-            <div className="kpi"><div className="v">{extracted.length}</div><div className="l">Profiles extracted</div></div>
-            <div className="kpi"><div className="v">{assessed.length}</div><div className="l">Projects scored</div></div>
-            <div className="kpi"><div className="v">{qTotal ? Math.round((qFound / qTotal) * 100) : '–'}<small>{qTotal ? '%' : ''}</small></div><div className="l">Quotes found in source</div></div>
-            <div className="kpi"><div className="v">{avgCost == null ? '–' : `$${avgCost.toFixed(3)}`}</div><div className="l">Cost per project</div></div>
-            <div className="kpi"><div className="v">{avgTime == null ? '–' : avgTime.toFixed(1)}<small>{avgTime == null ? '' : 's'}</small></div><div className="l">Model time per project</div></div>
-          </div>
-
-          {compare && compare.rows.length > 0 && rubric ? (
-            <div className="podium">
-              {compare.rows.slice(0, 3).map((r) => (
-                <a key={String(r.doc_id)} className="pod" href="#portfolio">
-                  <div className="top"><span className="rank">Rank {String(r.rank).padStart(2, '0')}</span><span className="rank">TRL {r.trl ?? '–'}</span></div>
-                  <div className="ov">{Number(r.overall).toFixed(2)}<small> / 5</small></div>
-                  <div className="t">{r.title}</div>
-                  <div className="chips">{rubric.dimensions.map((d) => <span key={d.id} title={d.name}><Cell v={r[d.id]} /></span>)}</div>
-                </a>
-              ))}
-            </div>
-          ) : (
-            <div className="empty-glance">
-              Start with <b>Load sample projects</b> above: 8 real arXiv abstracts chosen to spread out (applied engineering,
-              pure theory, and a few ambiguous cases). Then extract and score them below.
-            </div>
-          )}
-          {status && <p className="muted" style={{ marginTop: 28, fontSize: 13 }}>Session spend ${totalCost.toFixed(3)} · {conn} · effort {status.effort}{working > 0 && ` · working on ${working}`}</p>}
-        </div>
-      </section>
 
       <main className="wrap">
         {/* 01 INGEST -------------------------------------------------------- */}
