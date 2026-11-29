@@ -1,0 +1,15 @@
+anthropic>=2.14
+fastapi>=0.115
+uvicorn[standard]
+python-multipart
+pydantic>=2.7
+pyyaml
+python-dotenv
+pdfplumber
+pandas
+openpyxl
+rapidfuzz
+scipy
+jinja2
+pytest
+httpx

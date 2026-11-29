@@ -1,0 +1,199 @@
+"""FastAPI layer: thin HTTP wrapper around core/. No business logic here.
+
+Endpoints are plain `def` (not async): FastAPI runs them in a thread pool, so the
+frontend can fire extraction for 8 documents at once and they run concurrently
+without us writing any threading code.
+"""
+
+from __future__ import annotations
+
+import os
+
+from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, Response
+from pydantic import BaseModel
+
+from core import compare, ingest, report, store
+from core.assess import assess
+from core.config import SAMPLES_DIR, rubric, settings
+from core.extract import extract
+from core.llm import LLMError
+from core.schemas import AssessmentResult, ExtractionResult
+
+app = FastAPI(title="Research Innovation Potential Assessor (demo)")
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"], allow_headers=["*"])
+
+
+def _extraction(doc_id: str) -> ExtractionResult | None:
+    d = store.get_result(doc_id, "extraction")
+    return ExtractionResult.model_validate(d) if d else None
+
+
+def _assessment(doc_id: str) -> AssessmentResult | None:
+    d = store.get_result(doc_id, "assessment")
+    if not d:
+        return None
+    a = AssessmentResult.model_validate(d)
+    # Results scored under an older rubric are hidden rather than mixed with new ones.
+    return a if a.rubric_version == rubric()["version"] else None
+
+
+def _doc_or_404(doc_id: str):
+    doc = store.get_document(doc_id)
+    if not doc:
+        raise HTTPException(404, "document not found")
+    return doc
+
+
+def _summary(doc) -> dict:
+    return {
+        **doc.model_dump(exclude={"text"}),
+        "extraction": (e.model_dump() if (e := _extraction(doc.id)) else None),
+        "assessment": (a.model_dump() if (a := _assessment(doc.id)) else None),
+    }
+
+
+# --- status / config --------------------------------------------------------
+
+@app.get("/api/status")
+def status():
+    llm = settings()["llm"]
+    return {
+        "provider": llm["provider"],
+        "model": llm["model"] if llm["provider"] != "fake" else "fake (offline heuristics)",
+        "effort": llm["effort"],
+        "has_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
+        "rubric_version": rubric()["version"],
+        "samples_available": len(list(SAMPLES_DIR.glob("*.md"))),
+    }
+
+
+@app.get("/api/rubric")
+def get_rubric():
+    return rubric()
+
+
+# --- documents --------------------------------------------------------------
+
+@app.get("/api/documents")
+def list_docs():
+    return [_summary(d) for d in store.list_documents()]
+
+
+@app.get("/api/documents/{doc_id}/text")
+def doc_text(doc_id: str):
+    return {"text": _doc_or_404(doc_id).text}
+
+
+@app.post("/api/documents/upload")
+def upload(files: list[UploadFile]):
+    added, errors = [], []
+    for f in files:
+        try:
+            doc = ingest.from_upload(f.filename or "upload", f.file.read())
+            store.save_document(doc)
+            added.append(doc.id)
+        except ingest.IngestError as e:
+            errors.append(str(e))
+    return {"added": added, "errors": errors}
+
+
+class PastedText(BaseModel):
+    title: str
+    text: str
+
+
+@app.post("/api/documents/text")
+def paste(body: PastedText):
+    try:
+        doc = ingest.from_text(body.title, body.text)
+    except ingest.IngestError as e:
+        raise HTTPException(400, str(e))
+    store.save_document(doc)
+    return {"added": [doc.id], "errors": []}
+
+
+@app.post("/api/documents/samples")
+def load_samples():
+    docs, errors = ingest.load_samples()
+    for d in docs:
+        store.save_document(d)
+    return {"added": [d.id for d in docs], "errors": errors}
+
+
+@app.delete("/api/documents/{doc_id}")
+def delete(doc_id: str):
+    store.delete_document(doc_id)
+    return {"ok": True}
+
+
+# --- pipeline steps ---------------------------------------------------------
+
+@app.post("/api/documents/{doc_id}/extract")
+def run_extract(doc_id: str, refresh: bool = False):
+    doc = _doc_or_404(doc_id)
+    try:
+        result = extract(doc, use_cache=not refresh)
+    except LLMError as e:
+        raise HTTPException(502, str(e))
+    store.save_result(doc_id, "extraction", result.model_dump())
+    store.delete_results(doc_id, "assessment")  # scores depend on the profile; a new profile invalidates them
+    return _summary(doc)
+
+
+@app.post("/api/documents/{doc_id}/assess")
+def run_assess(doc_id: str, refresh: bool = False):
+    doc = _doc_or_404(doc_id)
+    ex = _extraction(doc_id)
+    if not ex:
+        raise HTTPException(409, "run extraction first")
+    try:
+        result = assess(doc, ex.profile, use_cache=not refresh)
+    except LLMError as e:
+        raise HTTPException(502, str(e))
+    store.save_result(doc_id, "assessment", result.model_dump())
+    return _summary(doc)
+
+
+# --- compare & export -------------------------------------------------------
+
+def _records():
+    recs = []
+    for d in store.list_documents():
+        if a := _assessment(d.id):
+            recs.append({"doc": d, "extraction": _extraction(d.id), "assessment": a})
+    return recs
+
+
+@app.get("/api/compare")
+def compare_view():
+    df = compare.portfolio_frame(_records())
+    if df.empty:
+        return {"rows": [], "stats": []}
+    # NaN -> None so the JSON is valid
+    return {"rows": df.astype(object).where(df.notna(), None).to_dict(orient="records"), "stats": compare.dimension_stats(df)}
+
+
+@app.get("/api/export/portfolio.csv")
+def export_csv():
+    df = compare.portfolio_frame(_records())
+    return Response(report.to_csv(df), media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=portfolio.csv"})
+
+
+@app.get("/api/export/portfolio.xlsx")
+def export_xlsx():
+    df = compare.portfolio_frame(_records())
+    return Response(report.to_excel(df),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": "attachment; filename=portfolio.xlsx"})
+
+
+@app.get("/api/documents/{doc_id}/report.html", response_class=HTMLResponse)
+def profile_report(doc_id: str):
+    doc = _doc_or_404(doc_id)
+    ex, a = _extraction(doc_id), _assessment(doc_id)
+    if not (ex and a):
+        raise HTTPException(409, "extract and score this document first")
+    return report.profile_html(doc, ex, a)

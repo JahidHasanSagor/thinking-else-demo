@@ -1,0 +1,20 @@
+# Runtime settings. Change the model here, not in code.
+llm:
+  provider: anthropic          # anthropic | fake  (fake = offline stub used by tests)
+  model: claude-opus-5-5       # alternatives: claude-sonnet-5-5, claude-haiku-5-5
+  effort: low                  # low | medium | high. Extraction/scoring don't need deep reasoning.
+  max_tokens: 16000
+  # Server-side refusal fallback: if the model declines, the API re-runs on a fallback model.
+  fallbacks: default           # default | none
+
+# USD per 1M tokens, used to show cost per document in the UI.
+pricing:
+  claude-opus-5-5:   {input: 4.00, output: 20.00}
+  claude-sonnet-5-5: {input: 2.00, output: 10.00}
+  claude-haiku-5-5:  {input: 0.10, output: 0.50}
+
+grounding:
+  fuzzy_threshold: 90          # rapidfuzz partial_ratio needed to count a quote as "found"
+
+ingest:
+  max_chars: 60000             # documents longer than this are rejected with a clear message, not silently cut

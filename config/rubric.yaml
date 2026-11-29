@@ -1,0 +1,71 @@
+# ILLUSTRATIVE RUBRIC: my own assumption of how a research funder might assess
+# innovation potential. It is NOT any company's actual methodology. Swap freely:
+# dimensions, anchors and weights are all read from this file at runtime.
+#
+# Design rules used:
+#  1. One funder question per dimension.
+#  2. Only things a project document can actually evidence.
+#  3. No double counting (TRL drives Technology Maturity only).
+#  4. Anchored levels (1/3/5) so a "4" means the same thing across runs.
+#  5. Not stated in the document => score 1 and insufficient_evidence = true.
+
+version: "0.1-illustrative"
+scale: {min: 1, max: 5}
+missing_evidence_rule: >
+  If the document gives no evidence for a dimension, score it 1 ("not demonstrated")
+  and set insufficient_evidence to true. Do not reward plausible-sounding but unstated claims.
+
+dimensions:
+  - id: tech_maturity
+    name: Technology Maturity
+    weight: 0.20
+    question: How close is the technology to working in a real-world setting?
+    anchors:
+      1: Concept or basic principles only (TRL 1-2).
+      3: Lab prototype or validated in a relevant environment (TRL 4-5).
+      5: Demonstrated or piloted in an operational environment (TRL 7+).
+
+  - id: market_potential
+    name: Market Potential
+    weight: 0.20
+    question: Is there a clear, sizable buyer or user for this?
+    anchors:
+      1: No market, customer or application named.
+      3: Application market named, but customers or demand are vague.
+      5: Specific customer segments or partners named, with evidence of demand (pilots, LOIs, market size).
+
+  - id: scalability
+    name: Scalability
+    weight: 0.15
+    question: Can this grow beyond a single site or case without cost growing linearly?
+    anchors:
+      1: Bespoke or one-off; no path to replication described.
+      3: A plausible path to scale is described but unproven.
+      5: Clear replication, manufacturing or software leverage, with first steps taken.
+
+  - id: impact_potential
+    name: Impact Potential
+    weight: 0.15
+    question: What societal or environmental benefit is claimed (map to UN SDGs)?
+    anchors:
+      1: No societal or environmental impact stated.
+      3: Plausible impact stated but not quantified.
+      5: Quantified impact tied to specific SDG-relevant outcomes.
+
+  - id: team_ip
+    name: Team & IP Strength
+    weight: 0.15
+    question: Can this team deliver and defend the innovation?
+    anchors:
+      1: No information on team, partners or IP.
+      3: Credible host institution or consortium, some publications or expertise named.
+      5: Patents or licensing mentioned, strong relevant track record, industrial partners.
+
+  - id: evidence_quality
+    name: Evidence Quality
+    weight: 0.15
+    question: How well are the document's claims backed by data or results?
+    anchors:
+      1: Mostly assertions and ambitions.
+      3: Mix of assertions and some results or figures.
+      5: Concrete results, measurements or validation data throughout.

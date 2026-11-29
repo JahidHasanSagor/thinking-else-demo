@@ -1,0 +1,10 @@
+.env
+backend/.venv/
+frontend/node_modules/
+frontend/dist/
+data/app.sqlite
+__pycache__/
+.pytest_cache/
+.DS_Store
+.ruv-swarm/
+.gstack/
