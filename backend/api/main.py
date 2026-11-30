@@ -12,11 +12,12 @@ import os
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from core import compare, ingest, report, store
 from core.assess import assess
-from core.config import SAMPLES_DIR, rubric, settings
+from core.config import ROOT, SAMPLES_DIR, rubric, settings
 from core.extract import extract
 from core.llm import LLMError
 from core.schemas import AssessmentResult, ExtractionResult
@@ -245,3 +246,9 @@ def usage():
     """Cumulative API spend from the usage ledger (estimate: tokens x list price)."""
     _backfill_usage()
     return store.usage_totals()
+
+
+# Deployed build: serve the React page from the same origin as the API (mounted last so /api routes win).
+_DIST = ROOT / "frontend" / "dist"
+if _DIST.is_dir():
+    app.mount("/", StaticFiles(directory=_DIST, html=True), name="web")
