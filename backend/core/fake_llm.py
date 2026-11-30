@@ -13,7 +13,8 @@ KEYWORDS = {
     "market_potential": ["market", "customer", "industr", "commercial", "cost", "user"],
     "scalability": ["scal", "manufactur", "large-scale", "low-cost", "software", "platform"],
     "impact_potential": ["climate", "health", "energy", "emission", "sustainab", "patient", "water"],
-    "team_ip": ["patent", "partner", "consortium", "university", "licen"],
+    "novelty": ["novel", "first", "new approach", "unlike", "outperform", "state-of-the-art", "state of the art"],
+    "team_capability": ["university", "consortium", "partner", "team", "expert", "collaborat"],
     "evidence_quality": ["%", "results", "show", "measured", "achiev", "data"],
 }
 

@@ -48,7 +48,8 @@ def test_weighted_overall():
     assert weighted_overall({d["id"]: 5 for d in rub["dimensions"]}, rub) == 5.0
     assert weighted_overall({d["id"]: 1 for d in rub["dimensions"]}, rub) == 1.0
     scores = {d["id"]: 1 for d in rub["dimensions"]} | {"tech_maturity": 5}
-    assert weighted_overall(scores, rub) == pytest.approx(1 + 4 * 0.20)
+    w = next(d["weight"] for d in rub["dimensions"] if d["id"] == "tech_maturity")
+    assert weighted_overall(scores, rub) == pytest.approx(1 + 4 * w)
 
 
 # --- grounding ----------------------------------------------------------------

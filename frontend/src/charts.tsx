@@ -5,6 +5,7 @@ import {
   ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import type { CompareData, Dimension } from './types'
+import { shortDim } from './components'
 
 // Categorical palette for the six dimensions (validated: CVD-separable, fixed order).
 const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17']
@@ -18,7 +19,7 @@ const VIEWS: { id: View; label: string; question: string }[] = [
   { id: 'gaps', label: 'Portfolio gaps', question: 'Which dimensions does the portfolio score lowest on?' },
 ]
 
-const shortName = (d: Dimension) => d.name.split(' ')[0].replace('Technology', 'Maturity').replace('Team', 'Team & IP')
+const shortName = (d: Dimension) => shortDim(d.id, d.name)
 const clip = (s: string, n = 34) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
 function Tip({ children }: { children: React.ReactNode }) {

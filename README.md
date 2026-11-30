@@ -58,6 +58,10 @@ flowchart LR
 - **Grounding check**: every evidence quote is matched against the source (exact, then fuzzy).
 - **Cache key = hash(prompt, document, schema, model, effort, rubric)**: edits invalidate automatically;
   demo re-runs are free and instant.
+- **Rubric v0.2** (7 dimensions): added *Novelty* so a safe incremental project does not outrank a
+  breakthrough; split *Team & IP* into *Team Capability* (IP is rarely stated in research documents, so it
+  stays in the extracted profile but is not scored); market anchors reworded for research documents;
+  scalability made domain-neutral. Results scored under an older rubric version are hidden, not mixed.
 - **Plain `def` endpoints**: FastAPI's thread pool runs documents in parallel with no threading code.
 
 ## Not built yet

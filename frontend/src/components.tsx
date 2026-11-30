@@ -16,6 +16,13 @@ export const TRL_LABEL: Record<number, string> = {
   8: 'system complete and qualified',
   9: 'proven in operation',
 }
+/** Short dimension names for chart axes; full names appear in tables and tooltips. */
+const SHORT: Record<string, string> = {
+  tech_maturity: 'Maturity', novelty: 'Novelty', market_potential: 'Market', scalability: 'Scalability',
+  impact_potential: 'Impact', team_capability: 'Team', evidence_quality: 'Evidence',
+}
+export const shortDim = (id: string, name: string) => SHORT[id] ?? name.split(' ')[0]
+
 const TRL_TIP = 'Technology Readiness Level, EU scale 1 (basic research) to 9 (proven in real operation)'
 
 export function Trl({ level }: { level: number | null }) {
@@ -188,8 +195,7 @@ export function ScoreRow({ doc, dims, onRerun, busy }: { doc: DocSummary; dims: 
   const a = doc.assessment!
   const name = (id: string) => dims.find((d) => d.id === id)?.name ?? id
   // Short axis labels so they fit around the small chart; full names are in the table below.
-  const short = (n: string) => n.split(' ')[0].replace('Technology', 'Maturity').replace('Team', 'Team & IP')
-  const radar = a.scores.map((s) => ({ dim: short(name(s.dimension_id)), score: s.score }))
+  const radar = a.scores.map((s) => ({ dim: shortDim(s.dimension_id, name(s.dimension_id)), score: s.score }))
   return (
     <div className={`row ${open ? 'open' : ''}`}>
       <div className="row-head with-score" onClick={() => setOpen(!open)}>

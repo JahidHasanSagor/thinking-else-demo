@@ -6,10 +6,11 @@ import { TRL_LABEL } from './components'
 /** Suggested next step for a project, keyed by its weakest rubric dimension. */
 export const NEXT_STEP: Record<string, string> = {
   tech_maturity: 'Ask for prototype or lab validation results before a deeper review.',
-  market_potential: 'Validate demand: named pilot customers or letters of intent.',
+  market_potential: 'Identify concrete adopters: pilot partners or letters of intent.',
   scalability: 'Request a scale-up plan: unit costs and a deployment or manufacturing path.',
   impact_potential: 'Ask the team to quantify the societal or climate impact.',
-  team_ip: 'Request team background and IP status (patents filed, licences).',
+  novelty: 'Ask for a comparison against the state of the art: what does this do that existing approaches cannot?',
+  team_capability: 'Request team background, prior work and committed partners.',
   evidence_quality: 'Request peer-reviewed results or independent validation.',
 }
 

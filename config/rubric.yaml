@@ -6,10 +6,18 @@
 #  1. One funder question per dimension.
 #  2. Only things a project document can actually evidence.
 #  3. No double counting (TRL drives Technology Maturity only).
-#  4. Anchored levels (1/3/5) so a "4" means the same thing across runs.
+#  4. Anchored levels (1/3/5; 2 and 4 sit between) so a score means the same thing across runs.
 #  5. Not stated in the document => score 1 and insufficient_evidence = true.
+#
+# v0.2 changes (after review):
+#  - Added Novelty: without it a safe, well-documented incremental project outranks a breakthrough.
+#  - Split "Team & IP": execution capability and defensibility are independent. IP is dropped from
+#    scoring because research documents rarely state it; it is still extracted in the profile.
+#  - Market anchors made document-friendly: research papers name application domains, rarely customers.
+#  - Scalability reworded to be domain-neutral (not only software or manufacturing leverage).
+#  - Weights shifted slightly from execution towards originality.
 
-version: "0.1-illustrative"
+version: "0.2-illustrative"
 scale: {min: 1, max: 5}
 missing_evidence_rule: >
   If the document gives no evidence for a dimension, score it 1 ("not demonstrated")
@@ -18,30 +26,39 @@ missing_evidence_rule: >
 dimensions:
   - id: tech_maturity
     name: Technology Maturity
-    weight: 0.20
+    weight: 0.15
     question: How close is the technology to working in a real-world setting?
     anchors:
       1: Concept or basic principles only (TRL 1-2).
       3: Lab prototype or validated in a relevant environment (TRL 4-5).
       5: Demonstrated or piloted in an operational environment (TRL 7+).
 
-  - id: market_potential
-    name: Market Potential
+  - id: novelty
+    name: Novelty
     weight: 0.20
-    question: Is there a clear, sizable buyer or user for this?
+    question: How distinct is the innovation from existing approaches, according to the document's own comparison?
     anchors:
-      1: No market, customer or application named.
-      3: Application market named, but customers or demand are vague.
-      5: Specific customer segments or partners named, with evidence of demand (pilots, LOIs, market size).
+      1: Incremental improvement, or no difference from existing approaches stated.
+      3: Meaningful differences from existing approaches are described.
+      5: A clearly new approach or capability, with an explicit comparison to the state of the art (benchmarks or a supported first-of-its-kind claim).
+
+  - id: market_potential
+    name: Application & Market Readiness
+    weight: 0.15
+    question: Is there an identified application and someone who would adopt it?
+    anchors:
+      1: No application domain identified.
+      3: Application domain and potential users identified.
+      5: Specific adopters, partners or market validation evidence described (pilots, LOIs, market size).
 
   - id: scalability
     name: Scalability
-    weight: 0.15
-    question: Can this grow beyond a single site or case without cost growing linearly?
+    weight: 0.10
+    question: Can adoption, deployment or production expand efficiently beyond the initial context?
     anchors:
-      1: Bespoke or one-off; no path to replication described.
-      3: A plausible path to scale is described but unproven.
-      5: Clear replication, manufacturing or software leverage, with first steps taken.
+      1: Bespoke or one-off; no path beyond the initial context described.
+      3: A plausible path to wider adoption or production is described but unproven.
+      5: Clear path to scale with first steps taken (replication, production scale-up, additional sites or users).
 
   - id: impact_potential
     name: Impact Potential
@@ -52,14 +69,14 @@ dimensions:
       3: Plausible impact stated but not quantified.
       5: Quantified impact tied to specific SDG-relevant outcomes.
 
-  - id: team_ip
-    name: Team & IP Strength
-    weight: 0.15
-    question: Can this team deliver and defend the innovation?
+  - id: team_capability
+    name: Team Capability
+    weight: 0.10
+    question: Can this team build and deliver it?
     anchors:
-      1: No information on team, partners or IP.
-      3: Credible host institution or consortium, some publications or expertise named.
-      5: Patents or licensing mentioned, strong relevant track record, industrial partners.
+      1: No information on the team, host institution or partners.
+      3: Credible host institution or consortium, relevant expertise or prior work named.
+      5: Strong relevant track record, multidisciplinary team, or industrial partners committed.
 
   - id: evidence_quality
     name: Evidence Quality
