@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { api, pool } from './api'
-import { Portfolio, ProfileRow, RubricPanel, ScoreRow } from './components'
+import { PendingRow, Portfolio, ProfileRow, RubricPanel, ScoreRow } from './components'
 import type { CompareData, DocSummary, Rubric, Status } from './types'
 
 type Busy = Record<string, 'extract' | 'assess' | undefined>
@@ -13,19 +14,24 @@ const STEPS = [
   { id: 'export', title: 'Report' },
 ]
 
+/** Title to show for a document: the project name the model extracted, else the upload's name. */
+const displayTitle = (d: DocSummary) => d.extraction?.profile.title ?? d.title
+
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null)
   const [rubric, setRubric] = useState<Rubric | null>(null)
   const [docs, setDocs] = useState<DocSummary[]>([])
   const [compare, setCompare] = useState<CompareData | null>(null)
   const [busy, setBusy] = useState<Busy>({})
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [errors, setErrors] = useState<Record<string, { step: 'extract' | 'assess'; msg: string }>>({})
   const [notice, setNotice] = useState<{ added: number; errors: string[] } | null>(null)
+  const [pasteOpen, setPasteOpen] = useState(false)
   const [pasteTitle, setPasteTitle] = useState('')
   const [pasteText, setPasteText] = useState('')
   const [dragOver, setDragOver] = useState(false)
   const [backendDown, setBackendDown] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
 
   const refresh = useCallback(async () => {
     setDocs(await api.documents())
@@ -53,32 +59,40 @@ export default function App() {
     await refresh()
   }
 
-  // One step for one document; errors stay per document so one failure doesn't block the rest.
-  const runStep = async (d: DocSummary, step: 'extract' | 'assess', bypassCache = false) => {
-    setBusy((b) => ({ ...b, [d.id]: step }))
-    setErrors((e) => ({ ...e, [d.id]: '' }))
+  // One step for one document. Errors are kept per document and shown in that step's list.
+  const runStep = async (id: string, step: 'extract' | 'assess', bypassCache = false) => {
+    setBusy((b) => ({ ...b, [id]: step }))
+    setErrors((e) => { const n = { ...e }; delete n[id]; return n })
     try {
-      updateDoc(await (step === 'extract' ? api.extract(d.id, bypassCache) : api.assess(d.id, bypassCache)))
+      updateDoc(await (step === 'extract' ? api.extract(id, bypassCache) : api.assess(id, bypassCache)))
     } catch (e) {
-      setErrors((x) => ({ ...x, [d.id]: `${step === 'extract' ? 'Extraction' : 'Scoring'} failed: ${(e as Error).message}` }))
+      setErrors((x) => ({ ...x, [id]: { step, msg: (e as Error).message } }))
     } finally {
-      setBusy((b) => ({ ...b, [d.id]: undefined }))
+      setBusy((b) => ({ ...b, [id]: undefined }))
     }
   }
 
+  // Works on the server's current state, so "extract then score" in one go sees fresh results.
   const runAll = async (step: 'extract' | 'assess') => {
-    const todo = docs.filter((d) => (step === 'extract' ? !d.extraction : d.extraction && !d.assessment))
-    await pool(todo, 4, (d) => runStep(d, step))
+    const latest = await api.documents()
+    setDocs(latest)
+    const todo = latest.filter((d) => (step === 'extract' ? !d.extraction : d.extraction && !d.assessment))
+    await pool(todo.map((d) => d.id), 4, (id) => runStep(id, step))
     setCompare(await api.compare())
+  }
+
+  const runPipeline = async () => {
+    await runAll('extract')
+    await runAll('assess')
+    await refresh()
   }
 
   const extracted = docs.filter((d) => d.extraction)
   const assessed = docs.filter((d) => d.assessment)
-  const pendingExtract = docs.length - extracted.length
-  const pendingScore = extracted.length - assessed.length
+  const notExtracted = docs.filter((d) => !d.extraction)
+  const notScored = extracted.filter((d) => !d.assessment)
   const working = Object.values(busy).filter(Boolean).length
-  const costOf = (d: DocSummary) => (d.extraction?.meta.cost_usd ?? 0) + (d.assessment?.meta.cost_usd ?? 0)
-  const totalCost = docs.reduce((s, d) => s + costOf(d), 0)
+  const totalCost = docs.reduce((s, d) => s + (d.extraction?.meta.cost_usd ?? 0) + (d.assessment?.meta.cost_usd ?? 0), 0)
   const stepDone = [docs.length > 0, extracted.length > 0, assessed.length > 0, assessed.length > 1, assessed.length > 0]
   const stepState = [
     docs.length ? `${docs.length} loaded` : 'not started',
@@ -87,12 +101,6 @@ export default function App() {
     assessed.length > 1 ? `${assessed.length} ranked` : 'needs 2 scored projects',
     assessed.length ? `${assessed.length} reports ready` : 'nothing to export yet',
   ]
-  const stepHead = (i: number, label: string) => (
-    <div className="eyebrow-row">
-      <span className="eyebrow">Step 0{i + 1} · {label}</span>
-      <span className={`chip ${stepDone[i] ? 'done' : ''}`}>{stepState[i]}</span>
-    </div>
-  )
 
   if (backendDown) {
     return (
@@ -108,9 +116,33 @@ export default function App() {
     ? <><span className="dot warn" />offline mode</>
     : status.has_key ? <><span className="dot ok" />{status.model}</> : <><span className="dot bad" />no API key</>
 
+  /** One pipeline step as a collapsible card. */
+  const Step = ({ i, heading, desc, src, children }: { i: number; heading: string; desc: string; src: string; children: ReactNode }) => {
+    const id = STEPS[i].id
+    const isCollapsed = !!collapsed[id]
+    return (
+      <section className={`step ${isCollapsed ? 'collapsed' : ''}`} id={id}>
+        <div className="sec-head">
+          <div>
+            <div className="eyebrow-row">
+              <span className="eyebrow">Step 0{i + 1} · {STEPS[i].title}</span>
+              <span className={`chip ${stepDone[i] ? 'done' : ''}`}>{stepState[i]}</span>
+            </div>
+            <h2>{heading}</h2>
+          </div>
+          <div className="desc-col">
+            <button className="collapse-btn" onClick={() => setCollapsed((c) => ({ ...c, [id]: !c[id] }))}
+              aria-expanded={!isCollapsed}>{isCollapsed ? 'Expand +' : 'Collapse −'}</button>
+            {!isCollapsed && <p className="desc">{desc}<span className="src">{src}</span></p>}
+          </div>
+        </div>
+        {!isCollapsed && children}
+      </section>
+    )
+  }
+
   return (
     <>
-      {/* ---- top bar -------------------------------------------------------- */}
       <div className={`topbar ${scrolled ? 'scrolled' : ''}`}>
         <div className="wrap">
           <a href="#documents" className="wordmark">Else Thinking<small>Interview demo · Data &amp; AI trainee</small></a>
@@ -124,134 +156,142 @@ export default function App() {
       </div>
 
       <main className="wrap">
-        {/* 01 INGEST -------------------------------------------------------- */}
-        <section className="step" id="documents">
-          <div className="sec-head">
-            <div>{stepHead(0, 'Ingest')}<h2>Bring in the documents.</h2></div>
-            <p className="desc">Abstracts, grant summaries or pitch text. PDFs are converted to text, and each document is identified by a hash of its content so it is never stored twice.<span className="src">ingest.py · pdfplumber</span></p>
-          </div>
-
-          <div className="panel">
-            <div className="ingest">
-              <label
-                className={`drop ${dragOver ? 'over' : ''}`}
-                onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) addResult(api.upload(e.dataTransfer.files)) }}
-              >
-                <span className="plus">+</span>
-                <strong>Drop files or browse</strong>
-                <span>PDF, TXT or Markdown, up to 60,000 characters each.</span>
-                <input type="file" multiple accept=".pdf,.txt,.md" hidden
-                  onChange={(e) => { if (e.target.files) addResult(api.upload(e.target.files)); e.target.value = '' }} />
-              </label>
-              <div className="paste">
-                <div className="eyebrow" style={{ marginBottom: 8 }}>Or paste text</div>
-                <input placeholder="Project title" value={pasteTitle} onChange={(e) => setPasteTitle(e.target.value)} />
-                <textarea rows={3} placeholder="Abstract, project summary or pitch…" value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
-                <div className="actions">
-                  <button className="btn sm" disabled={!pasteText.trim()}
-                    onClick={() => { addResult(api.paste(pasteTitle, pasteText)); setPasteText(''); setPasteTitle('') }}>
-                    Add text
-                  </button>
+        {/* 01 INGEST: only adds documents. Processing status lives in the steps that do the processing. */}
+        {Step({
+          i: 0, heading: 'Bring in the documents.', src: 'ingest.py · pdfplumber',
+          desc: 'Abstracts, grant summaries or pitch decks. PDFs are converted to text; each document is identified by a hash of its content so it is never stored twice.',
+          children: (
+            <>
+              <div className="panel">
+                <div className="ingest-bar">
+                  <label
+                    className={`drop ${dragOver ? 'over' : ''}`}
+                    onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+                    onDragLeave={() => setDragOver(false)}
+                    onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) addResult(api.upload(e.dataTransfer.files)) }}
+                  >
+                    <span className="plus">+</span>
+                    <span><b>Drop PDFs here</b> or browse · <span className="muted">PDF, TXT, MD</span></span>
+                    <input type="file" multiple accept=".pdf,.txt,.md" hidden
+                      onChange={(e) => { if (e.target.files) addResult(api.upload(e.target.files)); e.target.value = '' }} />
+                  </label>
+                  <button className={`btn sm ghost ${pasteOpen ? 'active' : ''}`} onClick={() => setPasteOpen(!pasteOpen)}>Paste text</button>
                   <button className="btn sm ghost" onClick={() => addResult(api.loadSamples())}>Load {status?.samples_available ?? ''} samples</button>
                 </div>
+                {pasteOpen && (
+                  <div className="paste">
+                    <input placeholder="Project title" value={pasteTitle} onChange={(e) => setPasteTitle(e.target.value)} />
+                    <textarea rows={3} placeholder="Abstract, project summary or pitch…" value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
+                    <div className="actions">
+                      <button className="btn sm" disabled={!pasteText.trim()}
+                        onClick={() => { addResult(api.paste(pasteTitle, pasteText)); setPasteText(''); setPasteTitle(''); setPasteOpen(false) }}>
+                        Add text
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {notice && (
+                  <div className="notice">
+                    {notice.added} document{notice.added === 1 ? '' : 's'} added.
+                    {notice.errors.map((e) => <div key={e} className="err">{e}</div>)}
+                  </div>
+                )}
               </div>
-            </div>
-            {notice && (
-              <div className="notice">
-                {notice.added} document{notice.added === 1 ? '' : 's'} added.
-                {notice.errors.map((e) => <div key={e} className="err">{e}</div>)}
-              </div>
-            )}
-          </div>
 
-          {docs.length > 0 && (
-            <div className="panel" style={{ marginTop: 20 }}>
-              <table className="doclist">
-                <thead><tr><th>Title</th><th>Source</th><th className="num">Characters</th><th>Status</th><th /></tr></thead>
-                <tbody>
-                  {docs.map((d) => (
-                    <tr key={d.id}>
-                      <td className="title">{d.title}</td>
-                      <td className="src">{d.source.startsWith('http') ? <a href={d.source} target="_blank">{d.source.replace(/^https?:\/\//, '')}</a> : d.source}</td>
-                      <td className="num">{d.chars.toLocaleString()}{d.pages ? ` · ${d.pages}p` : ''}</td>
-                      <td className="state-cell">
-                        {busy[d.id] ? <><span className="dot warn" />{busy[d.id] === 'extract' ? 'extracting' : 'scoring'}…</>
-                          : d.assessment ? <><span className="dot ok" />scored</>
-                          : d.extraction ? <><span className="dot" />extracted</>
-                          : <span className="muted">waiting</span>}
-                        {errors[d.id] && <div className="err-line">{errors[d.id]}</div>}
-                      </td>
-                      <td className="num"><button className="text-btn" onClick={async () => { await api.remove(d.id); refresh() }}>Remove</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+              {docs.length > 0 && (
+                <div className="panel" style={{ marginTop: 16 }}>
+                  <div className="toolbar">
+                    <span className="hint">{docs.length} document{docs.length === 1 ? '' : 's'} in the workspace.</span>
+                    <button className="btn sm" disabled={working > 0 || (notExtracted.length === 0 && notScored.length === 0)} onClick={runPipeline}>
+                      {notExtracted.length || notScored.length ? `Extract & score all (${notExtracted.length + notScored.length})` : 'Everything processed'}
+                    </button>
+                  </div>
+                  <table className="doclist">
+                    <thead><tr><th>Project</th><th>Source</th><th className="num">Characters</th><th /></tr></thead>
+                    <tbody>
+                      {docs.map((d) => (
+                        <tr key={d.id}>
+                          <td className="title">
+                            {displayTitle(d)}
+                            {d.extraction && d.extraction.profile.title !== d.title && <div className="file">{d.title}</div>}
+                          </td>
+                          <td className="src">{d.source.startsWith('http') ? <a href={d.source} target="_blank">{d.source.replace(/^https?:\/\//, '')}</a> : d.source}</td>
+                          <td className="num">{d.chars.toLocaleString()}{d.pages ? ` · ${d.pages}p` : ''}</td>
+                          <td className="num"><button className="text-btn" disabled={!!busy[d.id]} onClick={async () => { await api.remove(d.id); refresh() }}>Remove</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          ),
+        })}
 
-        {/* 02 EXTRACT ------------------------------------------------------- */}
-        <section className="step" id="profiles">
-          <div className="sec-head">
-            <div>{stepHead(1, 'Extract')}<h2>Structured, evidence-backed profiles.</h2></div>
-            <p className="desc">Every field is either supported by a verbatim quote or marked as not stated. Each quote is then checked against the source text, so invented evidence is flagged in red.<span className="src">LLM call 1 · prompts/extract.md · schemas.py</span></p>
-          </div>
-          {docs.length === 0 ? <div className="locked">Add documents in step 01 first.</div> : (
+        {/* 02 EXTRACT ------------------------------------------------------ */}
+        {Step({
+          i: 1, heading: 'Structured, evidence-backed profiles.', src: 'LLM call 1 · prompts/extract.md · schemas.py',
+          desc: 'Every field is either supported by a verbatim quote or marked as not stated. Each quote is then checked against the source text, so invented evidence is flagged in red.',
+          children: docs.length === 0 ? <div className="locked">Add documents in step 01 first.</div> : (
             <div className="rows">
               <div className="toolbar">
-                <span className="hint">{extracted.length} of {docs.length} extracted. Click a row to open the profile.</span>
-                <button className="btn sm" disabled={working > 0 || pendingExtract === 0} onClick={() => runAll('extract')}>
-                  {pendingExtract ? `Extract ${pendingExtract} document${pendingExtract === 1 ? '' : 's'}` : 'All extracted'}
+                <span className="hint">{extracted.length} of {docs.length} extracted. Click a profile to open it.</span>
+                <button className="btn sm" disabled={working > 0 || notExtracted.length === 0} onClick={() => runAll('extract')}>
+                  {notExtracted.length ? `Extract ${notExtracted.length} pending` : 'All extracted'}
                 </button>
               </div>
-              {extracted.map((d) => <ProfileRow key={d.id} doc={d} busy={!!busy[d.id]} onRerun={() => runStep(d, 'extract', true)} />)}
+              {notExtracted.map((d) => (
+                <PendingRow key={d.id} title={displayTitle(d)} verb="Extract" running={busy[d.id] === 'extract'}
+                  error={errors[d.id]?.step === 'extract' ? errors[d.id].msg : undefined}
+                  disabled={!!busy[d.id]} onAction={() => runStep(d.id, 'extract')} />
+              ))}
+              {extracted.map((d) => <ProfileRow key={d.id} doc={d} busy={!!busy[d.id]} onRerun={() => runStep(d.id, 'extract', true)} />)}
             </div>
-          )}
-        </section>
+          ),
+        })}
 
-        {/* 03 ASSESS -------------------------------------------------------- */}
-        <section className="step" id="scores">
-          <div className="sec-head">
-            <div>{stepHead(2, 'Assess')}<h2>Scored against a transparent rubric.</h2></div>
-            <p className="desc">Each dimension gets 1 to 5 against written anchors, with a rationale and cited evidence. The overall figure is a weighted sum computed in code, never by the model.<span className="src">LLM call 2 · prompts/assess.md · config/rubric.yaml</span></p>
-          </div>
-          {extracted.length === 0 || !rubric ? <div className="locked">Extract at least one profile in step 02 first.</div> : (
+        {/* 03 ASSESS ------------------------------------------------------- */}
+        {Step({
+          i: 2, heading: 'Scored against a transparent rubric.', src: 'LLM call 2 · prompts/assess.md · config/rubric.yaml',
+          desc: 'Each dimension gets 1 to 5 against written anchors, with a rationale and cited evidence. The overall figure is a weighted sum computed in code, never by the model.',
+          children: extracted.length === 0 || !rubric ? <div className="locked">Extract at least one profile in step 02 first.</div> : (
             <div className="rows">
               <div className="toolbar">
-                <span className="hint">{assessed.length} of {extracted.length} scored. Click a row for the radar and evidence.</span>
-                <button className="btn sm" disabled={working > 0 || pendingScore === 0} onClick={() => runAll('assess')}>
-                  {pendingScore ? `Score ${pendingScore} project${pendingScore === 1 ? '' : 's'}` : 'All scored'}
+                <span className="hint">
+                  {assessed.length} of {extracted.length} scored{notExtracted.length > 0 && ` · ${notExtracted.length} still waiting for extraction`}. Click a row for the evidence.
+                </span>
+                <button className="btn sm" disabled={working > 0 || notScored.length === 0} onClick={() => runAll('assess')}>
+                  {notScored.length ? `Score ${notScored.length} pending` : 'All scored'}
                 </button>
               </div>
               <RubricPanel rubric={rubric} />
+              {notScored.map((d) => (
+                <PendingRow key={d.id} title={displayTitle(d)} verb="Score" running={busy[d.id] === 'assess'}
+                  error={errors[d.id]?.step === 'assess' ? errors[d.id].msg : undefined}
+                  disabled={!!busy[d.id]} onAction={() => runStep(d.id, 'assess').then(() => api.compare().then(setCompare))} />
+              ))}
               {assessed.map((d) => (
                 <ScoreRow key={d.id} doc={d} dims={rubric.dimensions} busy={!!busy[d.id]}
-                  onRerun={() => runStep(d, 'assess', true).then(() => api.compare().then(setCompare))} />
+                  onRerun={() => runStep(d.id, 'assess', true).then(() => api.compare().then(setCompare))} />
               ))}
             </div>
-          )}
-        </section>
+          ),
+        })}
 
-        {/* 04 COMPARE ------------------------------------------------------- */}
-        <section className="step" id="portfolio">
-          <div className="sec-head">
-            <div>{stepHead(3, 'Compare')}<h2>The portfolio, side by side.</h2></div>
-            <p className="desc">All scored projects in one pandas DataFrame, ranked by the weighted overall score. Changing a weight in the rubric re-ranks without a new API call.<span className="src">compare.py · pandas</span></p>
-          </div>
-          {compare && compare.rows.length > 1 && rubric
+        {/* 04 COMPARE ------------------------------------------------------ */}
+        {Step({
+          i: 3, heading: 'The portfolio, side by side.', src: 'compare.py · pandas',
+          desc: 'All scored projects in one pandas DataFrame, ranked by the weighted overall score. Changing a weight in the rubric re-ranks without a new API call.',
+          children: compare && compare.rows.length > 1 && rubric
             ? <Portfolio data={compare} dims={rubric.dimensions} />
-            : <div className="locked">Score at least two projects to compare them.</div>}
-        </section>
+            : <div className="locked">Score at least two projects to compare them.</div>,
+        })}
 
-        {/* 05 REPORT -------------------------------------------------------- */}
-        <section className="step" id="export">
-          <div className="sec-head">
-            <div>{stepHead(4, 'Report')}<h2>Take it with you.</h2></div>
-            <p className="desc">A one-page profile per project for a funder, and the full portfolio as a spreadsheet for further analysis.<span className="src">report.py · Jinja2 · openpyxl</span></p>
-          </div>
-          {assessed.length === 0 ? <div className="locked">Nothing scored yet.</div> : (
+        {/* 05 REPORT ------------------------------------------------------- */}
+        {Step({
+          i: 4, heading: 'Take it with you.', src: 'report.py · Jinja2 · openpyxl',
+          desc: 'A one-page profile per project for a funder, and the full portfolio as a spreadsheet for further analysis.',
+          children: assessed.length === 0 ? <div className="locked">Nothing scored yet.</div> : (
             <div className="panel exports">
               <div className="left">
                 <a className="btn" href="/api/export/portfolio.xlsx">Portfolio as Excel</a>
@@ -261,18 +301,18 @@ export default function App() {
                 <div className="eyebrow">One-page project profiles</div>
                 <ul>
                   {assessed.map((d) => (
-                    <li key={d.id}><span className="arrow">↗</span><a href={`/api/documents/${d.id}/report.html`} target="_blank">{d.extraction?.profile.title ?? d.title}</a></li>
+                    <li key={d.id}><span className="arrow">↗</span><a href={`/api/documents/${d.id}/report.html`} target="_blank">{displayTitle(d)}</a></li>
                   ))}
                 </ul>
               </div>
             </div>
-          )}
-        </section>
+          ),
+        })}
       </main>
 
       <footer>
         <div className="wrap">
-          <span>Independent interview prototype prepared for Else Thinking. Not an Else Thinking product.</span>
+          <span>Independent interview prototype. Not an Else Thinking product.</span>
           <span>Scores are model-generated against an illustrative rubric and need human review.</span>
         </div>
       </footer>

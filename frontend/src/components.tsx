@@ -7,6 +7,25 @@ import type { Claim, CompareData, Dimension, DocSummary, Grounding, Rubric, RunM
 
 const INK = '#111111'
 
+// EU Technology Readiness Levels, short labels for display next to the number.
+export const TRL_LABEL: Record<number, string> = {
+  1: 'basic principles observed',
+  2: 'concept formulated',
+  3: 'experimental proof of concept',
+  4: 'validated in lab',
+  5: 'validated in relevant environment',
+  6: 'demonstrated in relevant environment',
+  7: 'prototype in operational environment',
+  8: 'system complete and qualified',
+  9: 'proven in operation',
+}
+const TRL_TIP = 'Technology Readiness Level, EU scale 1 (basic research) to 9 (proven in real operation)'
+
+export function Trl({ level }: { level: number | null }) {
+  if (level == null) return <span className="trl muted" title={TRL_TIP}>TRL not stated</span>
+  return <span className="trl" title={TRL_TIP}><b>TRL {level}</b> · {TRL_LABEL[level]}</span>
+}
+
 // ---------------------------------------------------------------------------
 // small pieces
 // ---------------------------------------------------------------------------
@@ -58,6 +77,29 @@ function Meter({ v }: { v: number }) {
   return <span className="meter" aria-label={`${v} of 5`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= v ? 'on' : ''} />)}</span>
 }
 
+/** A document that has not completed this step yet: its state and a per-row action, shown where the action happens. */
+export function PendingRow({ title, running, error, verb, onAction, disabled }: {
+  title: string; running: boolean; error?: string; verb: 'Extract' | 'Score'; onAction: () => void; disabled: boolean
+}) {
+  return (
+    <div className={`row pending ${running ? 'running' : ''}`}>
+      <div className="row-head static">
+        <span className="chev">{running ? <span className="spinner" /> : '·'}</span>
+        <div>
+          <div className="row-title">{title}</div>
+          <div className="row-sub">
+            {running ? (verb === 'Extract' ? 'Extracting profile with the model…' : 'Scoring against the rubric…')
+              : error ? <span className="err-text">{error}</span>
+              : verb === 'Extract' ? 'Not extracted yet' : 'Not scored yet'}
+          </div>
+        </div>
+        {running ? <div className="progress"><i /></div>
+          : <button className="btn xs ghost" disabled={disabled} onClick={onAction}>{error ? 'Retry' : verb}</button>}
+      </div>
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // 02 profiles
 // ---------------------------------------------------------------------------
@@ -68,12 +110,12 @@ export function ProfileRow({ doc, onRerun, busy }: { doc: DocSummary; onRerun: (
   const p = ex.profile
   const g = ex.grounding
   return (
-    <div className="row">
+    <div className={`row ${open ? 'open' : ''}`}>
       <div className="row-head" onClick={() => setOpen(!open)}>
-        <span className="chev">{open ? '−' : '+'}</span>
+        <span className="chev">{busy ? <span className="spinner" /> : open ? '−' : '+'}</span>
         <div>
           <div className="row-title">{p.title}</div>
-          <div className="row-sub">{p.research_field} · TRL {p.trl.level ?? 'n/a'}</div>
+          <div className="row-sub">{p.research_field} · <Trl level={p.trl.level} /></div>
         </div>
         <MetaLine meta={ex.meta} grounding={g} />
       </div>
@@ -84,7 +126,7 @@ export function ProfileRow({ doc, onRerun, busy }: { doc: DocSummary; onRerun: (
             <Field label="Solution" c={p.solution} g={g} />
             <dt>Readiness</dt>
             <dd>
-              <b>TRL {p.trl.level ?? 'not stated'}</b>. {p.trl.justification}
+              <Trl level={p.trl.level} />. {p.trl.justification}
               {p.trl.evidence.map((q) => <Quote key={q} q={q} grounding={g} />)}
             </dd>
             <Field label="Markets" c={p.target_markets} g={g} />
@@ -142,13 +184,13 @@ export function ScoreRow({ doc, dims, onRerun, busy }: { doc: DocSummary; dims: 
   const [open, setOpen] = useState(false)
   const a = doc.assessment!
   const name = (id: string) => dims.find((d) => d.id === id)?.name ?? id
-  // Short axis labels so they fit around the chart; full names are in the table beside it.
+  // Short axis labels so they fit around the small chart; full names are in the table below.
   const short = (n: string) => n.split(' ')[0].replace('Technology', 'Maturity').replace('Team', 'Team & IP')
   const radar = a.scores.map((s) => ({ dim: short(name(s.dimension_id)), score: s.score }))
   return (
-    <div className="row">
+    <div className={`row ${open ? 'open' : ''}`}>
       <div className="row-head with-score" onClick={() => setOpen(!open)}>
-        <span className="chev">{open ? '−' : '+'}</span>
+        <span className="chev">{busy ? <span className="spinner" /> : open ? '−' : '+'}</span>
         <div className="overall">{a.overall.toFixed(2)}</div>
         <div>
           <div className="row-title">{doc.extraction?.profile.title ?? doc.title}</div>
@@ -160,31 +202,38 @@ export function ScoreRow({ doc, dims, onRerun, busy }: { doc: DocSummary; dims: 
       </div>
       {open && (
         <div className="row-body">
-          <div className="score-grid">
+          <div className="score-top">
             <div>
-              <ResponsiveContainer width="100%" height={270}>
-                <RadarChart data={radar} outerRadius="68%" margin={{ top: 10, right: 30, bottom: 10, left: 30 }}>
+              <div className="eyebrow">Assessment summary</div>
+              <p className="summary">{a.summary}</p>
+              {doc.extraction && <p className="trl-line"><Trl level={doc.extraction.profile.trl.level} /></p>}
+            </div>
+            <div className="radar-sm">
+              <ResponsiveContainer width="100%" height={210}>
+                <RadarChart data={radar} outerRadius="70%" margin={{ top: 4, right: 30, bottom: 4, left: 30 }}>
                   <PolarGrid stroke="#e6e3dc" />
-                  <PolarAngleAxis dataKey="dim" tick={{ fontSize: 11, fill: '#3a3a3a' }} />
+                  <PolarAngleAxis dataKey="dim" tick={{ fontSize: 10.5, fill: '#3a3a3a' }} />
                   <PolarRadiusAxis domain={[0, 5]} tickCount={6} tick={false} axisLine={false} />
                   <Radar dataKey="score" stroke="#4a3ab0" strokeWidth={1.75} fill="#9483dc" fillOpacity={0.22} />
                 </RadarChart>
               </ResponsiveContainer>
-              <p className="summary">{a.summary}</p>
             </div>
-            <table className="dimtable">
-              <thead><tr><th>Dimension</th><th>Score</th><th>Rationale and evidence</th></tr></thead>
-              <tbody>
-                {a.scores.map((s) => (
-                  <tr key={s.dimension_id}>
-                    <td><span className="dname">{name(s.dimension_id)}</span>{s.insufficient_evidence && <span className="flag">Insufficient evidence</span>}</td>
-                    <td className="scorecol"><Meter v={s.score} /> {s.score}</td>
-                    <td>{s.rationale}{s.evidence.map((q) => <Quote key={q} q={q} grounding={a.grounding} />)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
+          <table className="dimtable">
+            <thead><tr><th>Dimension</th><th>Score</th><th>Rationale and evidence</th></tr></thead>
+            <tbody>
+              {a.scores.map((s) => (
+                <tr key={s.dimension_id}>
+                  <td><span className="dname">{name(s.dimension_id)}</span>{s.insufficient_evidence && <span className="flag">Insufficient evidence</span>}</td>
+                  <td className="scorecol"><Meter v={s.score} /> {s.score}</td>
+                  <td>
+                    <div className="rationale">{s.rationale}</div>
+                    {s.evidence.map((q) => <Quote key={q} q={q} grounding={a.grounding} />)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           <p><button className="text-btn" disabled={busy} onClick={onRerun}>Re-run scoring (bypass cache)</button></p>
         </div>
       )}
@@ -211,7 +260,7 @@ export function Portfolio({ data, dims }: { data: CompareData; dims: Dimension[]
         <table className="compare">
           <thead>
             <tr>
-              <th>#</th><th>Project</th><th className="num">TRL</th><th className="num">Overall</th>
+              <th>#</th><th>Project</th><th className="num" title={TRL_TIP}>TRL</th><th className="num">Overall</th>
               {dims.map((d) => <th key={d.id} title={d.question}>{d.name}</th>)}
               <th className="num" title="Share of evidence quotes found in the source text">In source</th>
               <th className="num">Cost</th>
@@ -222,7 +271,7 @@ export function Portfolio({ data, dims }: { data: CompareData; dims: Dimension[]
               <tr key={String(r.doc_id)}>
                 <td className="rank">{r.rank}</td>
                 <td className="proj">{r.title}</td>
-                <td className="num">{r.trl ?? '–'}</td>
+                <td className="num" title={r.trl != null ? `TRL ${r.trl}: ${TRL_LABEL[Number(r.trl)]}` : ''}>{r.trl ?? '–'}</td>
                 <td className="num ov">{Number(r.overall).toFixed(2)}</td>
                 {dims.map((d) => <td key={d.id}><Cell v={r[d.id]} /></td>)}
                 <td className="num">{r.grounding_rate == null ? '–' : `${Math.round(Number(r.grounding_rate) * 100)}%`}</td>
@@ -243,7 +292,7 @@ export function Portfolio({ data, dims }: { data: CompareData; dims: Dimension[]
       <div className="panel panel-pad figure">
         <div>
           <h3>Maturity against market potential</h3>
-          <ResponsiveContainer width="100%" height={360}>
+          <ResponsiveContainer width="100%" height={340}>
             <ScatterChart margin={{ top: 10, right: 16, bottom: 34, left: 4 }}>
               <ReferenceArea x1={3} x2={5.5} y1={3} y2={5.5} fill="#cfc6f5" fillOpacity={0.35} stroke="none" />
               <CartesianGrid stroke="#ecebe7" />
