@@ -17,6 +17,15 @@ const STEPS = [
 /** Title to show for a document: the project name the model extracted, else the upload's name. */
 const displayTitle = (d: DocSummary) => d.extraction?.profile.title ?? d.title
 
+function LockIcon() {
+  return (
+    <svg width="10" height="11" viewBox="0 0 10 11" aria-hidden>
+      <rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor" />
+      <path d="M3 5V3.5a2 2 0 0 1 4 0V5" stroke="currentColor" strokeWidth="1.4" fill="none" />
+    </svg>
+  )
+}
+
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null)
   const [rubric, setRubric] = useState<Rubric | null>(null)
@@ -32,6 +41,7 @@ export default function App() {
   const [backendDown, setBackendDown] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const [active, setActive] = useState<string>('documents')
   const [maint, setMaint] = useState<{ documents: number; outdated_assessments: number; cached_calls: number } | null>(null)
   const [maintMsg, setMaintMsg] = useState<string | null>(null)
   const [usage, setUsage] = useState<{ calls: number; cost_usd: number; input_tokens: number; output_tokens: number; since: string | null } | null>(null)
@@ -61,7 +71,17 @@ export default function App() {
     Promise.all([api.status(), api.rubric()])
       .then(([s, r]) => { setStatus(s); setRubric(r); return refresh() })
       .catch(() => setBackendDown(true))
-    const onScroll = () => setScrolled(window.scrollY > 8)
+    const onScroll = () => {
+      setScrolled(window.scrollY > 8)
+      // Scroll-spy: the step whose top has passed 40% of the viewport is the one being read.
+      const line = window.innerHeight * 0.4
+      let cur = STEPS[0].id
+      for (const st of STEPS) {
+        const el = document.getElementById(st.id)
+        if (el && el.getBoundingClientRect().top <= line) cur = st.id
+      }
+      setActive(cur)
+    }
     window.addEventListener('scroll', onScroll)
     return () => window.removeEventListener('scroll', onScroll)
   }, [refresh])
@@ -137,6 +157,7 @@ export default function App() {
     return `${time} · ≈ $${cost.toFixed(cost < 0.1 ? 3 : 2)}`
   }
   const stepLocked = [false, docs.length === 0, extracted.length === 0, assessed.length < 2, assessed.length === 0]
+  const doneCount = stepDone.filter(Boolean).length
   const stepState = [
     docs.length ? `${docs.length} loaded` : 'not started',
     docs.length ? `${extracted.length} of ${docs.length} profiled` : 'waiting for documents',
@@ -203,11 +224,26 @@ export default function App() {
       <div className={`topbar ${scrolled ? 'scrolled' : ''}`}>
         <div className="wrap">
           <a href="#documents" className="wordmark">Else Thinking<small>Interview demo · Data &amp; AI trainee</small></a>
-          <nav className="topnav">
-            {STEPS.map((s, i) => (
-              <a key={s.id} href={`#${s.id}`} className={stepDone[i] ? 'done' : ''}>{s.title}<span className="c">0{i + 1}</span></a>
-            ))}
+          <nav className="topnav stepper" aria-label="Pipeline steps">
+            {STEPS.map((st, i) => {
+              const state = stepDone[i] ? 'done' : stepLocked[i] ? 'lock' : 'open'
+              return (
+                <a key={st.id} href={`#${st.id}`} className={`st ${state} ${active === st.id ? 'active' : ''}`}
+                  title={`${st.title}: ${stepState[i]}`} aria-current={active === st.id ? 'step' : undefined}>
+                  {i > 0 && <span className={`link ${stepDone[i - 1] ? 'filled' : ''}`} aria-hidden />}
+                  <span className="st-badge">{state === 'done' ? '✓' : state === 'lock' ? <LockIcon /> : i + 1}</span>
+                  <span className="st-label">{st.title}</span>
+                </a>
+              )
+            })}
           </nav>
+          <div className={`ring ${doneCount === 5 ? 'full' : ''}`} title={`${doneCount} of 5 steps complete · pipeline ${pipelinePct}%`}>
+            <svg viewBox="0 0 36 36" aria-hidden>
+              <circle cx="18" cy="18" r="15" className="ring-bg" />
+              <circle cx="18" cy="18" r="15" className="ring-fg" style={{ strokeDasharray: `${(pipelinePct / 100) * 94.25} 94.25` }} />
+            </svg>
+            <span>{doneCount === 5 ? '★' : `${doneCount}/5`}</span>
+          </div>
           <div className="conn">{conn}{status && usage && (
             <span className="spend" title={`Total API spend in this app: ${usage.calls} calls, ${(usage.input_tokens + usage.output_tokens).toLocaleString()} tokens${usage.since ? ` since ${usage.since.slice(0, 16)} UTC` : ''}. Estimated from token counts × list price; never reset by clearing the cache or workspace. Billing: console.anthropic.com`}>
               {' · '}spent ${usage.cost_usd.toFixed(2)}{working > 0 && ` · ${working} running`}
