@@ -24,7 +24,7 @@ export default function App() {
   const [compare, setCompare] = useState<CompareData | null>(null)
   const [busy, setBusy] = useState<Busy>({})
   const [errors, setErrors] = useState<Record<string, { step: 'extract' | 'assess'; msg: string }>>({})
-  const [notice, setNotice] = useState<{ added: number; errors: string[] } | null>(null)
+  const [notice, setNotice] = useState<{ key: number; added: number; skipped: number; errors: string[] } | null>(null)
   const [pasteOpen, setPasteOpen] = useState(false)
   const [pasteTitle, setPasteTitle] = useState('')
   const [pasteText, setPasteText] = useState('')
@@ -47,14 +47,22 @@ export default function App() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [refresh])
 
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), 5000)
+    return () => clearTimeout(t)
+  }, [notice])
+
   const updateDoc = (d: DocSummary) => setDocs((prev) => prev.map((x) => (x.id === d.id ? d : x)))
 
   const addResult = async (p: Promise<{ added: string[]; errors: string[] }>) => {
     try {
+      const before = new Set(docs.map((d) => d.id))
       const r = await p
-      setNotice({ added: r.added.length, errors: r.errors })
+      const fresh = r.added.filter((id) => !before.has(id)).length
+      setNotice({ key: Date.now(), added: fresh, skipped: r.added.length - fresh, errors: r.errors })
     } catch (e) {
-      setNotice({ added: 0, errors: [(e as Error).message] })
+      setNotice({ key: Date.now(), added: 0, skipped: 0, errors: [(e as Error).message] })
     }
     await refresh()
   }
@@ -81,19 +89,19 @@ export default function App() {
     setCompare(await api.compare())
   }
 
-  const runPipeline = async () => {
-    await runAll('extract')
-    await runAll('assess')
-    await refresh()
-  }
-
   const extracted = docs.filter((d) => d.extraction)
   const assessed = docs.filter((d) => d.assessment)
   const notExtracted = docs.filter((d) => !d.extraction)
   const notScored = extracted.filter((d) => !d.assessment)
   const working = Object.values(busy).filter(Boolean).length
   const totalCost = docs.reduce((s, d) => s + (d.extraction?.meta.cost_usd ?? 0) + (d.assessment?.meta.cost_usd ?? 0), 0)
-  const stepDone = [docs.length > 0, extracted.length > 0, assessed.length > 0, assessed.length > 1, assessed.length > 0]
+  const pipelinePct = docs.length ? Math.round(((docs.length + extracted.length + assessed.length) / (docs.length * 3)) * 100) : 0
+  const extracting = Object.values(busy).filter((b) => b === 'extract').length
+  const scoring = Object.values(busy).filter((b) => b === 'assess').length
+  // A step ticks only when every document has passed it.
+  const allExtracted = docs.length > 0 && extracted.length === docs.length
+  const allScored = allExtracted && assessed.length === docs.length
+  const stepDone = [docs.length > 0, allExtracted, allScored, allScored && assessed.length > 1, allScored]
   const stepState = [
     docs.length ? `${docs.length} loaded` : 'not started',
     docs.length ? `${extracted.length} of ${docs.length} profiled` : 'waiting for documents',
@@ -121,23 +129,37 @@ export default function App() {
     const id = STEPS[i].id
     const isCollapsed = !!collapsed[id]
     return (
-      <section className={`step ${isCollapsed ? 'collapsed' : ''}`} id={id}>
+      <section className={`step ${isCollapsed ? 'collapsed' : ''} ${stepDone[i] ? 'is-done' : ''}`} id={id}>
         <div className="sec-head">
-          <div>
-            <div className="eyebrow-row">
-              <span className="eyebrow">Step 0{i + 1} · {STEPS[i].title}</span>
-              <span className={`chip ${stepDone[i] ? 'done' : ''}`}>{stepState[i]}</span>
-            </div>
-            <h2>{heading}</h2>
-          </div>
-          <div className="desc-col">
+          <div className="eyebrow-row">
+            <span className={`badge ${stepDone[i] ? 'done' : ''}`}>{stepDone[i] ? '✓' : `0${i + 1}`}</span>
+            <span className="eyebrow">Step 0{i + 1} · {STEPS[i].title}</span>
+            <span className={`chip ${stepDone[i] ? 'done' : ''}`}>{stepState[i]}</span>
             <button className="collapse-btn" onClick={() => setCollapsed((c) => ({ ...c, [id]: !c[id] }))}
               aria-expanded={!isCollapsed}>{isCollapsed ? 'Expand +' : 'Collapse −'}</button>
-            {!isCollapsed && <p className="desc">{desc}<span className="src">{src}</span></p>}
           </div>
+          {!isCollapsed && (
+            <div className="sec-title">
+              <h2>{heading}</h2>
+              <p className="desc">{desc}<span className="src">{src}</span></p>
+            </div>
+          )}
         </div>
         {!isCollapsed && children}
       </section>
+    )
+  }
+
+  /** Progress strip for a processing step: bar, count, and a nudge to the next step when done. */
+  const Progress = ({ done, total, running, verb, next }: { done: number; total: number; running: number; verb: string; next?: { id: string; label: string } }) => {
+    const pct = total ? Math.round((done / total) * 100) : 0
+    const complete = total > 0 && done === total
+    return (
+      <div className={`progress-strip ${complete ? 'complete' : ''}`}>
+        <div className="pbar"><i style={{ width: `${pct}%` }} />{running > 0 && <b className="pbar-run" />}</div>
+        <span className="pcount"><b>{done}</b>/{total} {verb} · {pct}%{running > 0 && <em> · {running} running</em>}</span>
+        {complete && next && <a className="next-link" href={`#${next.id}`}>Continue to {next.label} →</a>}
+      </div>
     )
   }
 
@@ -153,6 +175,7 @@ export default function App() {
           </nav>
           <div className="conn">{conn}{status && <span className="spend"> · ${totalCost.toFixed(3)}{working > 0 && ` · ${working} running`}</span>}</div>
         </div>
+        <div className="pipeline-bar" title={`Pipeline ${pipelinePct}% complete`}><i style={{ width: `${pipelinePct}%` }} /></div>
       </div>
 
       <main className="wrap">
@@ -191,9 +214,16 @@ export default function App() {
                   </div>
                 )}
                 {notice && (
-                  <div className="notice">
-                    {notice.added} document{notice.added === 1 ? '' : 's'} added.
-                    {notice.errors.map((e) => <div key={e} className="err">{e}</div>)}
+                  <div key={notice.key} className={`toast ${notice.errors.length && !notice.added ? 'bad' : ''}`} role="status">
+                    <span className="toast-icon">{notice.errors.length && !notice.added ? '!' : '✓'}</span>
+                    <div className="toast-msg">
+                      {notice.added > 0 && <b>{notice.added} document{notice.added === 1 ? '' : 's'} added. </b>}
+                      {notice.skipped > 0 && <span>{notice.skipped} already in the workspace. </span>}
+                      {notice.added === 0 && notice.skipped === 0 && !notice.errors.length && <span>Nothing new to add.</span>}
+                      {notice.errors.map((e) => <div key={e} className="err">{e}</div>)}
+                    </div>
+                    <button className="toast-x" onClick={() => setNotice(null)} aria-label="Dismiss">×</button>
+                    <i className="toast-timer" />
                   </div>
                 )}
               </div>
@@ -201,10 +231,8 @@ export default function App() {
               {docs.length > 0 && (
                 <div className="panel" style={{ marginTop: 16 }}>
                   <div className="toolbar">
-                    <span className="hint">{docs.length} document{docs.length === 1 ? '' : 's'} in the workspace.</span>
-                    <button className="btn sm" disabled={working > 0 || (notExtracted.length === 0 && notScored.length === 0)} onClick={runPipeline}>
-                      {notExtracted.length || notScored.length ? `Extract & score all (${notExtracted.length + notScored.length})` : 'Everything processed'}
-                    </button>
+                    <span className="hint">{docs.length} document{docs.length === 1 ? '' : 's'} in the workspace</span>
+                    {notExtracted.length > 0 && <a className="next-link" href="#profiles">Next: extract {notExtracted.length} in step 02 →</a>}
                   </div>
                   <table className="doclist">
                     <thead><tr><th>Project</th><th>Source</th><th className="num">Characters</th><th /></tr></thead>
@@ -235,10 +263,12 @@ export default function App() {
           children: docs.length === 0 ? <div className="locked">Add documents in step 01 first.</div> : (
             <div className="rows">
               <div className="toolbar">
-                <span className="hint">{extracted.length} of {docs.length} extracted. Click a profile to open it.</span>
-                <button className="btn sm" disabled={working > 0 || notExtracted.length === 0} onClick={() => runAll('extract')}>
-                  {notExtracted.length ? `Extract ${notExtracted.length} pending` : 'All extracted'}
-                </button>
+                <Progress done={extracted.length} total={docs.length} running={extracting} verb="extracted" next={{ id: 'scores', label: 'Assess' }} />
+                {notExtracted.length > 0 && (
+                  <button className="btn sm" disabled={extracting > 0} onClick={() => runAll('extract')}>
+                    {extracting ? 'Extracting…' : `Extract ${notExtracted.length} document${notExtracted.length === 1 ? '' : 's'}`}
+                  </button>
+                )}
               </div>
               {notExtracted.map((d) => (
                 <PendingRow key={d.id} title={displayTitle(d)} verb="Extract" running={busy[d.id] === 'extract'}
@@ -257,12 +287,12 @@ export default function App() {
           children: extracted.length === 0 || !rubric ? <div className="locked">Extract at least one profile in step 02 first.</div> : (
             <div className="rows">
               <div className="toolbar">
-                <span className="hint">
-                  {assessed.length} of {extracted.length} scored{notExtracted.length > 0 && ` · ${notExtracted.length} still waiting for extraction`}. Click a row for the evidence.
-                </span>
-                <button className="btn sm" disabled={working > 0 || notScored.length === 0} onClick={() => runAll('assess')}>
-                  {notScored.length ? `Score ${notScored.length} pending` : 'All scored'}
-                </button>
+                <Progress done={assessed.length} total={extracted.length} running={scoring} verb="scored" next={assessed.length > 1 ? { id: 'portfolio', label: 'Compare' } : undefined} />
+                {notScored.length > 0 && (
+                  <button className="btn sm" disabled={scoring > 0} onClick={() => runAll('assess')}>
+                    {scoring ? 'Scoring…' : `Score ${notScored.length} profile${notScored.length === 1 ? '' : 's'}`}
+                  </button>
+                )}
               </div>
               <RubricPanel rubric={rubric} />
               {notScored.map((d) => (

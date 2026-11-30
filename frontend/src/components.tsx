@@ -84,17 +84,18 @@ export function PendingRow({ title, running, error, verb, onAction, disabled }: 
   return (
     <div className={`row pending ${running ? 'running' : ''}`}>
       <div className="row-head static">
-        <span className="chev">{running ? <span className="spinner" /> : '·'}</span>
+        <span className="chev">{running ? <span className="spinner" /> : error ? <span className="dot-err">!</span> : <span className="dot-wait" />}</span>
         <div>
           <div className="row-title">{title}</div>
           <div className="row-sub">
             {running ? (verb === 'Extract' ? 'Extracting profile with the model…' : 'Scoring against the rubric…')
               : error ? <span className="err-text">{error}</span>
-              : verb === 'Extract' ? 'Not extracted yet' : 'Not scored yet'}
+              : verb === 'Extract' ? 'Waiting to be extracted' : 'Waiting to be scored'}
           </div>
         </div>
         {running ? <div className="progress"><i /></div>
-          : <button className="btn xs ghost" disabled={disabled} onClick={onAction}>{error ? 'Retry' : verb}</button>}
+          : error ? <button className="btn xs ghost" disabled={disabled} onClick={onAction}>Retry</button>
+          : <span className="queued">queued</span>}
       </div>
     </div>
   )
