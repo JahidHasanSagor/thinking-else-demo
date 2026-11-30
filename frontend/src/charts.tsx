@@ -122,41 +122,49 @@ function MapView({ rows }: { rows: Row[] }) {
 // ---------------------------------------------------------------------------
 
 function BreakdownView({ rows, dims }: { rows: Row[]; dims: Dimension[] }) {
-  const bars = rows.map((r) => {
-    const o: Record<string, number | string> = { name: `${r.rank}. ${clip(String(r.title))}`, title: String(r.title), overall: Number(r.overall) }
-    dims.forEach((d) => { o[d.id] = +(Number(r[d.id]) * d.weight).toFixed(3); o[`${d.id}_raw`] = Number(r[d.id]) })
-    return o
-  })
+  // Hover a legend item or a segment to follow one dimension across the portfolio.
+  const [focus, setFocus] = useState<string | null>(null)
+  const [hover, setHover] = useState<{ row: string; dim: string } | null>(null)
+  const MAX = 5
   return (
     <div className="viz-body single">
-      <Legend items={dims.map((d, i) => ({ label: `${d.name} · ${Math.round(d.weight * 100)}%`, color: SERIES[i] }))} />
-      <ResponsiveContainer width="100%" height={Math.max(220, rows.length * 34 + 50)}>
-        <BarChart data={bars} layout="vertical" margin={{ top: 4, right: 24, bottom: 20, left: 12 }} barCategoryGap={6}>
-          <CartesianGrid stroke="#ecebe7" horizontal={false} />
-          <XAxis type="number" domain={[0, 5]} ticks={[0, 1, 2, 3, 4, 5]} {...AXIS}
-            label={{ value: 'Weighted overall score (max 5)', position: 'bottom', offset: 4, fill: '#3a3a3a', fontSize: 12 }} />
-          <YAxis type="category" dataKey="name" width={250} {...AXIS} tick={{ fontSize: 12, fill: '#111' }} />
-          <Tooltip cursor={{ fill: 'rgba(74,58,176,.06)' }} content={({ payload }) => {
-            const p = payload?.[0]?.payload
-            if (!p) return null
-            return (
-              <Tip>
-                <b>{p.title}</b> · overall {Number(p.overall).toFixed(2)}
-                <table className="tip-table"><tbody>
-                  {dims.map((d, i) => (
-                    <tr key={d.id}><td><i style={{ background: SERIES[i] }} />{d.name}</td><td>{p[`${d.id}_raw`]} × {d.weight}</td><td>= {Number(p[d.id]).toFixed(2)}</td></tr>
-                  ))}
-                </tbody></table>
-              </Tip>
-            )
-          }} />
-          {dims.map((d, i) => (
-            <Bar key={d.id} dataKey={d.id} stackId="s" fill={SERIES[i]} stroke={SURFACE} strokeWidth={2}
-              radius={i === dims.length - 1 ? [0, 4, 4, 0] : 0} />
-          ))}
-        </BarChart>
-      </ResponsiveContainer>
-      <p className="caption">Each bar is the overall score split into what each dimension contributed (score × weight). Change a weight in <code>config/rubric.yaml</code> and the bars, and the ranking, change with no new model call.</p>
+      <div className="viz-legend interactive" onMouseLeave={() => setFocus(null)}>
+        {dims.map((d, i) => (
+          <button key={d.id} className={focus && focus !== d.id ? 'dim' : ''} onMouseEnter={() => setFocus(d.id)} onFocus={() => setFocus(d.id)} onBlur={() => setFocus(null)}>
+            <i style={{ background: SERIES[i] }} />{d.name} <span className="w">{Math.round(d.weight * 100)}%</span>
+          </button>
+        ))}
+      </div>
+      <div className="bd" onMouseLeave={() => { setFocus(null); setHover(null) }}>
+        {rows.map((r) => {
+          const id = String(r.doc_id)
+          return (
+            <div key={id} className="bd-row">
+              <div className="bd-label">
+                <span className="rk">{r.rank}</span>
+                <span className="bd-title" title={String(r.title)}>{String(r.title)}</span>
+                <span className="bd-total">{Number(r.overall).toFixed(2)}</span>
+              </div>
+              <div className="bd-track">
+                {dims.map((d, i) => {
+                  const score = Number(r[d.id]), part = score * d.weight
+                  const on = hover?.row === id && hover.dim === d.id
+                  return (
+                    <span key={d.id}
+                      className={`bd-seg ${focus && focus !== d.id ? 'dim' : ''}`}
+                      style={{ width: `${(part / MAX) * 100}%`, background: SERIES[i] }}
+                      onMouseEnter={() => { setFocus(d.id); setHover({ row: id, dim: d.id }) }}>
+                      {on && <span className="bd-tip"><b>{d.name}</b><br />{score} × {d.weight} = {part.toFixed(2)}</span>}
+                    </span>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+        <div className="bd-scale"><span /><div>{[0, 1, 2, 3, 4, 5].map((t) => <i key={t} style={{ left: `${t * 20}%` }}>{t}</i>)}</div></div>
+      </div>
+      <p className="caption">Each bar is the overall score (max 5) split into what each dimension contributed: score × weight. Change a weight in <code>config/rubric.yaml</code> and the bars and the ranking change with no new model call.</p>
     </div>
   )
 }

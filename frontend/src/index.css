@@ -295,3 +295,31 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
 .stat-value { font: 700 19px/1.2 var(--display); letter-spacing: -.01em; }
 .stat-sub { font: 12px var(--mono); color: var(--muted); }
 @media (max-width: 860px) { .viz-body { grid-template-columns: 1fr; } }
+
+/* score breakdown as an HTML list: readable titles, room between rows */
+.viz-legend.interactive { gap: 4px 6px; margin-bottom: 14px; }
+.viz-legend.interactive button { background: none; border: 1px solid transparent; padding: 4px 8px; font: 12.5px var(--sans); color: var(--ink-2); cursor: default; transition: opacity .15s; }
+.viz-legend.interactive button:hover { border-color: var(--rule); background: var(--card); }
+.viz-legend.interactive button.dim { opacity: .35; }
+.viz-legend .w { font: 11px var(--mono); color: var(--muted); margin-left: 2px; }
+.bd { display: flex; flex-direction: column; gap: 14px; }
+.bd-row { display: flex; flex-direction: column; gap: 6px; }
+.bd-label { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.bd-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.bd-total { font: 600 13px var(--mono); }
+.bd-track { position: relative; display: flex; height: 12px; margin-left: 30px;
+  background: repeating-linear-gradient(90deg, #ecebe7 0 1px, transparent 1px 20%); }
+.bd-seg { position: relative; height: 100%; border-right: 2px solid var(--paper); transition: opacity .15s; }
+.bd-seg:first-child { border-radius: 3px 0 0 3px; }
+.bd-seg:last-child { border-radius: 0 3px 3px 0; border-right: 0; }
+.bd-seg.dim { opacity: .18; }
+.bd-tip { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 5; white-space: nowrap; background: #fff; border: 1px solid var(--ink); padding: 6px 9px; font: 12px var(--sans); box-shadow: 0 6px 20px -10px rgba(0,0,0,.25); pointer-events: none; }
+.bd-tip b { font-weight: 600; }
+.bd-scale { display: flex; margin-top: 2px; }
+.bd-scale > span { width: 30px; flex: none; }
+.bd-scale > div { position: relative; flex: 1; height: 16px; border-top: 1px solid #cfcac0; }
+.bd-scale i { position: absolute; top: 3px; transform: translateX(-50%); font: normal 11px var(--mono); color: var(--muted); }
+.viz-body { grid-template-columns: minmax(0, 1fr) 300px; }
+.viz-body.single { grid-template-columns: minmax(0, 1fr); }
+.viz-body > * { min-width: 0; }
+@media (max-width: 860px) { .viz-body { grid-template-columns: minmax(0, 1fr); } }
