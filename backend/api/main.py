@@ -63,6 +63,7 @@ def _summary(doc) -> dict:
 @app.get("/api/status")
 def status():
     llm = settings()["llm"]
+    _backfill_usage()
     return {
         "provider": llm["provider"],
         "model": llm["model"] if llm["provider"] != "fake" else "fake (offline heuristics)",
@@ -231,3 +232,16 @@ def maintenance_cache():
 @app.post("/api/maintenance/reset")
 def maintenance_reset():
     return {"deleted": store.reset_workspace()}
+
+
+def _backfill_usage():
+    llm = settings()["llm"]
+    price = settings()["pricing"].get(llm["model"], {"input": 0, "output": 0})
+    store.backfill_usage(price["input"], price["output"], llm["model"])
+
+
+@app.get("/api/usage")
+def usage():
+    """Cumulative API spend from the usage ledger (estimate: tokens x list price)."""
+    _backfill_usage()
+    return store.usage_totals()

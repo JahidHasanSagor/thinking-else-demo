@@ -34,11 +34,13 @@ export default function App() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [maint, setMaint] = useState<{ documents: number; outdated_assessments: number; cached_calls: number } | null>(null)
   const [maintMsg, setMaintMsg] = useState<string | null>(null)
+  const [usage, setUsage] = useState<{ calls: number; cost_usd: number; input_tokens: number; output_tokens: number; since: string | null } | null>(null)
 
   const refresh = useCallback(async () => {
     setDocs(await api.documents())
     setCompare(await api.compare())
     setMaint(await api.maintenance())
+    setUsage(await api.usage())
   }, [])
 
   // Footer workspace actions. Each asks for confirmation; none can be undone.
@@ -94,6 +96,7 @@ export default function App() {
       setErrors((x) => ({ ...x, [id]: { step, msg: (e as Error).message } }))
     } finally {
       setBusy((b) => ({ ...b, [id]: undefined }))
+      api.usage().then(setUsage).catch(() => {})
     }
   }
 
@@ -111,7 +114,6 @@ export default function App() {
   const notExtracted = docs.filter((d) => !d.extraction)
   const notScored = extracted.filter((d) => !d.assessment)
   const working = Object.values(busy).filter(Boolean).length
-  const totalCost = docs.reduce((s, d) => s + (d.extraction?.meta.cost_usd ?? 0) + (d.assessment?.meta.cost_usd ?? 0), 0)
   const pipelinePct = docs.length ? Math.round(((docs.length + extracted.length + assessed.length) / (docs.length * 3)) * 100) : 0
   const extracting = Object.values(busy).filter((b) => b === 'extract').length
   const scoring = Object.values(busy).filter((b) => b === 'assess').length
@@ -206,7 +208,11 @@ export default function App() {
               <a key={s.id} href={`#${s.id}`} className={stepDone[i] ? 'done' : ''}>{s.title}<span className="c">0{i + 1}</span></a>
             ))}
           </nav>
-          <div className="conn">{conn}{status && <span className="spend"> · ${totalCost.toFixed(3)}{working > 0 && ` · ${working} running`}</span>}</div>
+          <div className="conn">{conn}{status && usage && (
+            <span className="spend" title={`Total API spend in this app: ${usage.calls} calls, ${(usage.input_tokens + usage.output_tokens).toLocaleString()} tokens${usage.since ? ` since ${usage.since.slice(0, 16)} UTC` : ''}. Estimated from token counts × list price; never reset by clearing the cache or workspace. Billing: console.anthropic.com`}>
+              {' · '}spent ${usage.cost_usd.toFixed(2)}{working > 0 && ` · ${working} running`}
+            </span>
+          )}</div>
         </div>
         <div className="pipeline-bar" title={`Pipeline ${pipelinePct}% complete`}><i style={{ width: `${pipelinePct}%` }} /></div>
       </div>

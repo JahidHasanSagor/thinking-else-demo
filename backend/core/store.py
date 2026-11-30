@@ -26,6 +26,12 @@ CREATE TABLE IF NOT EXISTS llm_cache (
     key TEXT PRIMARY KEY, response TEXT, input_tokens INTEGER, output_tokens INTEGER,
     latency_s REAL, created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+-- Append-only record of every paid API call (including failed attempts). Never cleared by the UI,
+-- so the spend shown is cumulative, unlike the cost of results currently on screen.
+CREATE TABLE IF NOT EXISTS usage_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, model TEXT, input_tokens INTEGER, output_tokens INTEGER,
+    cost_usd REAL, note TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 
@@ -130,3 +136,34 @@ def reset_workspace() -> int:
         c.execute("DELETE FROM results")
         c.execute("DELETE FROM documents")
     return n
+
+
+# --- usage ledger ---------------------------------------------------------------
+
+def record_usage(model: str, input_tokens: int, output_tokens: int, cost_usd: float, note: str = "") -> None:
+    with conn() as c:
+        c.execute("INSERT INTO usage_log (model, input_tokens, output_tokens, cost_usd, note) VALUES (?,?,?,?,?)",
+                  (model, input_tokens, output_tokens, cost_usd, note))
+
+
+def backfill_usage(price_in: float, price_out: float, model: str) -> int:
+    """One-off: before the ledger existed, paid calls only live in llm_cache. Copy them in once, priced at the
+    current model's rates. Near-instant rows (offline fake provider) are skipped. A lower bound: responses
+    overwritten by a re-run or failed attempts from that time are not recoverable."""
+    with conn() as c:
+        if c.execute("SELECT COUNT(*) FROM usage_log").fetchone()[0]:
+            return 0
+        rows = c.execute("SELECT input_tokens, output_tokens, created_at FROM llm_cache WHERE latency_s > 0.5").fetchall()
+        c.executemany(
+            "INSERT INTO usage_log (model, input_tokens, output_tokens, cost_usd, note, created_at) VALUES (?,?,?,?,?,?)",
+            [(model, r["input_tokens"], r["output_tokens"],
+              (r["input_tokens"] * price_in + r["output_tokens"] * price_out) / 1e6, "backfilled from cache", r["created_at"])
+             for r in rows])
+    return len(rows)
+
+
+def usage_totals() -> dict:
+    with conn() as c:
+        r = c.execute("SELECT COUNT(*) n, COALESCE(SUM(cost_usd),0) cost, COALESCE(SUM(input_tokens),0) i, "
+                      "COALESCE(SUM(output_tokens),0) o, MIN(created_at) since FROM usage_log").fetchone()
+    return {"calls": r["n"], "cost_usd": round(r["cost"], 4), "input_tokens": r["i"], "output_tokens": r["o"], "since": r["since"]}

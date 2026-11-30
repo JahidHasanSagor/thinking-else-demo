@@ -176,6 +176,9 @@ def call_structured(
     for attempt in range(1, MAX_ATTEMPTS + 1):
         raw, i, o = provider.generate(system, prompt, schema)
         in_tok, out_tok = in_tok + i, out_tok + o
+        if provider.name != "fake":
+            # Logged per attempt, before validation: a reply that fails validation is still billed.
+            store.record_usage(model, i, o, _cost(model, i, o), f"{schema.__name__} attempt {attempt}")
         try:
             obj = schema.model_validate_json(raw)
             if check:

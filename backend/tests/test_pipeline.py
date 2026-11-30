@@ -127,3 +127,15 @@ def test_outdated_rubric_scores_hidden_then_cleared():
     assert c.post("/api/maintenance/cache").json()["deleted"] >= 1
     assert c.post("/api/maintenance/reset").json()["deleted"] >= 1
     assert c.get("/api/documents").json() == []
+
+
+def test_usage_ledger_survives_cache_clear_and_reset():
+    from core import store
+
+    c = TestClient(app)
+    before = c.get("/api/usage").json()["cost_usd"]
+    store.record_usage("claude-opus-5-5", 1000, 500, 0.014, "test")
+    c.post("/api/maintenance/cache")
+    c.post("/api/maintenance/reset")
+    after = c.get("/api/usage").json()
+    assert after["cost_usd"] == pytest.approx(before + 0.014)
