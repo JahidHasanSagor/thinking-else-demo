@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { toPng } from 'html-to-image'
 import {
   CartesianGrid, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceArea,
   ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
@@ -26,8 +27,30 @@ function Tip({ children }: { children: React.ReactNode }) {
 
 export function ChartPanel({ data, dims }: { data: CompareData; dims: Dimension[] }) {
   const [view, setView] = useState<View>('map')
+  const [exporting, setExporting] = useState(false)
+  const [exportErr, setExportErr] = useState<string | null>(null)
+  const capture = useRef<HTMLDivElement>(null)
   const rows = data.rows
   const active = VIEWS.find((v) => v.id === view)!
+
+  // Render the current view with a title strip and without scroll limits, snapshot it, download it.
+  const downloadPng = async () => {
+    setExportErr(null)
+    setExporting(true)
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    try {
+      const url = await toPng(capture.current!, { pixelRatio: 2, backgroundColor: SURFACE, cacheBust: true })
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${active.label.toLowerCase().replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.png`
+      a.click()
+    } catch (e) {
+      setExportErr(`Export failed: ${(e as Error).message}`)
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div className="panel viz">
       <div className="viz-head">
@@ -39,10 +62,20 @@ export function ChartPanel({ data, dims }: { data: CompareData; dims: Dimension[
           ))}
         </div>
         <span className="viz-q">{active.question}</span>
+        <button className="btn xs ghost viz-dl" onClick={downloadPng} disabled={exporting}>{exporting ? 'Exporting…' : '↓ Download PNG'}</button>
       </div>
-      {view === 'map' && <MapView rows={rows} />}
-      {view === 'compare' && <CompareView rows={rows} dims={dims} />}
-      {view === 'gaps' && <GapsView rows={rows} dims={dims} />}
+      {exportErr && <div className="toast bad" style={{ margin: '10px 18px 0' }}><span className="toast-icon">!</span><div className="toast-msg">{exportErr}</div></div>}
+      <div ref={capture} className={exporting ? 'viz-capture exporting' : 'viz-capture'}>
+        {exporting && (
+          <div className="export-title">
+            <div><b>{active.label}</b><span>{active.question}</span></div>
+            <small>{rows.length} projects · illustrative rubric · {new Date().toISOString().slice(0, 10)}</small>
+          </div>
+        )}
+        {view === 'map' && <MapView rows={rows} />}
+        {view === 'compare' && <CompareView rows={rows} dims={dims} />}
+        {view === 'gaps' && <GapsView rows={rows} dims={dims} />}
+      </div>
     </div>
   )
 }
