@@ -102,6 +102,22 @@ export default function App() {
   const allExtracted = docs.length > 0 && extracted.length === docs.length
   const allScored = allExtracted && assessed.length === docs.length
   const stepDone = [docs.length > 0, allExtracted, allScored, allScored && assessed.length > 1, allScored]
+  // Pre-run estimate. Uses averages from documents already processed in this workspace when there are any,
+  // otherwise typical values for this pipeline. Requests run 4 at a time.
+  const estimate = (step: 'extract' | 'assess', todo: DocSummary[]) => {
+    if (!status || todo.length === 0) return null
+    const done = docs.map((d) => (step === 'extract' ? d.extraction : d.assessment)).filter((r) => r && !r.meta.cached && r.meta.model === status.model)
+    const avg = (f: (m: NonNullable<typeof done[number]>['meta']) => number, dflt: number) =>
+      done.length ? done.reduce((s, r) => s + f(r!.meta), 0) / done.length : dflt
+    const overhead = step === 'extract' ? 2500 : 5000
+    const inTok = todo.reduce((s, d) => s + overhead + (step === 'extract' ? d.chars / 4 : 0), 0)
+    const outTok = todo.length * avg((m) => m.output_tokens, step === 'extract' ? 2000 : 2500)
+    const cost = (inTok * status.pricing.input + outTok * status.pricing.output) / 1e6
+    const secs = Math.ceil(todo.length / 4) * avg((m) => m.latency_s, status.provider === 'fake' ? 0.1 : step === 'extract' ? 25 : 30)
+    const time = secs < 60 ? `~${Math.max(1, Math.round(secs))} s` : `~${Math.round(secs / 60)} min`
+    return `${time} · ≈ $${cost.toFixed(cost < 0.1 ? 3 : 2)}`
+  }
+  const stepLocked = [false, docs.length === 0, extracted.length === 0, assessed.length < 2, assessed.length === 0]
   const stepState = [
     docs.length ? `${docs.length} loaded` : 'not started',
     docs.length ? `${extracted.length} of ${docs.length} profiled` : 'waiting for documents',
@@ -129,7 +145,7 @@ export default function App() {
     const id = STEPS[i].id
     const isCollapsed = !!collapsed[id]
     return (
-      <section className={`step ${isCollapsed ? 'collapsed' : ''} ${stepDone[i] ? 'is-done' : ''}`} id={id}>
+      <section className={`step ${isCollapsed ? 'collapsed' : ''} ${stepDone[i] ? 'is-done' : ''} ${stepLocked[i] ? 'is-locked' : ''}`} id={id}>
         <div className="sec-head">
           <div className="eyebrow-row">
             <span className={`badge ${stepDone[i] ? 'done' : ''}`}>{stepDone[i] ? '✓' : `0${i + 1}`}</span>
@@ -231,7 +247,7 @@ export default function App() {
               {docs.length > 0 && (
                 <div className="panel" style={{ marginTop: 16 }}>
                   <div className="toolbar">
-                    <span className="hint">{docs.length} document{docs.length === 1 ? '' : 's'} in the workspace</span>
+                    <span />
                     {notExtracted.length > 0 && <a className="next-link" href="#profiles">Next: extract {notExtracted.length} in step 02 →</a>}
                   </div>
                   <table className="doclist">
@@ -265,9 +281,12 @@ export default function App() {
               <div className="toolbar">
                 <Progress done={extracted.length} total={docs.length} running={extracting} verb="extracted" next={{ id: 'scores', label: 'Assess' }} />
                 {notExtracted.length > 0 && (
-                  <button className="btn sm" disabled={extracting > 0} onClick={() => runAll('extract')}>
-                    {extracting ? 'Extracting…' : `Extract ${notExtracted.length} document${notExtracted.length === 1 ? '' : 's'}`}
-                  </button>
+                  <div className="run">
+                    {!extracting && <span className="estimate" title="Estimated time and API cost before running">{estimate('extract', notExtracted)}</span>}
+                    <button className="btn sm" disabled={extracting > 0} onClick={() => runAll('extract')}>
+                      {extracting ? 'Extracting…' : `Extract ${notExtracted.length} document${notExtracted.length === 1 ? '' : 's'}`}
+                    </button>
+                  </div>
                 )}
               </div>
               {notExtracted.map((d) => (
@@ -289,9 +308,12 @@ export default function App() {
               <div className="toolbar">
                 <Progress done={assessed.length} total={extracted.length} running={scoring} verb="scored" next={assessed.length > 1 ? { id: 'portfolio', label: 'Compare' } : undefined} />
                 {notScored.length > 0 && (
-                  <button className="btn sm" disabled={scoring > 0} onClick={() => runAll('assess')}>
-                    {scoring ? 'Scoring…' : `Score ${notScored.length} profile${notScored.length === 1 ? '' : 's'}`}
-                  </button>
+                  <div className="run">
+                    {!scoring && <span className="estimate" title="Estimated time and API cost before running">{estimate('assess', notScored)}</span>}
+                    <button className="btn sm" disabled={scoring > 0} onClick={() => runAll('assess')}>
+                      {scoring ? 'Scoring…' : `Score ${notScored.length} profile${notScored.length === 1 ? '' : 's'}`}
+                    </button>
+                  </div>
                 )}
               </div>
               <RubricPanel rubric={rubric} />
@@ -313,7 +335,7 @@ export default function App() {
           i: 3, heading: 'The portfolio, side by side.', src: 'compare.py · pandas',
           desc: 'All scored projects in one pandas DataFrame, ranked by the weighted overall score. Changing a weight in the rubric re-ranks without a new API call.',
           children: compare && compare.rows.length > 1 && rubric
-            ? <Portfolio data={compare} dims={rubric.dimensions} />
+            ? <Portfolio data={compare} dims={rubric.dimensions} docs={docs} />
             : <div className="locked">Score at least two projects to compare them.</div>,
         })}
 

@@ -66,6 +66,9 @@ def status():
         "has_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
         "rubric_version": rubric()["version"],
         "samples_available": len(list(SAMPLES_DIR.glob("*.md"))),
+        # USD per million tokens, for the pre-run cost estimate in the UI (0 in offline mode)
+        "pricing": settings()["pricing"].get(llm["model"], {"input": 0, "output": 0})
+        if llm["provider"] != "fake" else {"input": 0, "output": 0},
     }
 
 

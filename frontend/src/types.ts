@@ -84,6 +84,7 @@ export interface Status {
   has_key: boolean
   rubric_version: string
   samples_available: number
+  pricing: { input: number; output: number }
 }
 
 export type CompareRow = Record<string, string | number | null>

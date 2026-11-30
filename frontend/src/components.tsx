@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer } from 'recharts'
 import { ChartPanel } from './charts'
+import { ConfidenceBadge, Insights } from './insights'
 import type { Claim, CompareData, Dimension, DocSummary, Grounding, Rubric, RunMeta } from './types'
 
 // EU Technology Readiness Levels, short labels for display next to the number.
@@ -19,7 +20,12 @@ const TRL_TIP = 'Technology Readiness Level, EU scale 1 (basic research) to 9 (p
 
 export function Trl({ level }: { level: number | null }) {
   if (level == null) return <span className="trl muted" title={TRL_TIP}>TRL not stated</span>
-  return <span className="trl" title={TRL_TIP}><b>TRL {level}</b> · {TRL_LABEL[level]}</span>
+  return (
+    <span className="trl" title={TRL_TIP}>
+      <span className="trl-meter" aria-hidden>{Array.from({ length: 9 }, (_, i) => <i key={i} className={i < level ? 'on' : ''} />)}</span>
+      <b>TRL {level}/9</b> · {TRL_LABEL[level]}
+    </span>
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +196,7 @@ export function ScoreRow({ doc, dims, onRerun, busy }: { doc: DocSummary; dims: 
         <span className="chev">{busy ? <span className="spinner" /> : open ? '−' : '+'}</span>
         <div className="overall">{a.overall.toFixed(2)}</div>
         <div>
-          <div className="row-title">{doc.extraction?.profile.title ?? doc.title}</div>
+          <div className="row-title">{doc.extraction?.profile.title ?? doc.title} <ConfidenceBadge doc={doc} /></div>
           <div className="chips">
             {a.scores.map((s) => <span key={s.dimension_id} title={name(s.dimension_id)}><Cell v={s.score} /></span>)}
           </div>
@@ -242,9 +248,10 @@ export function ScoreRow({ doc, dims, onRerun, busy }: { doc: DocSummary; dims: 
 // 04 portfolio
 // ---------------------------------------------------------------------------
 
-export function Portfolio({ data, dims }: { data: CompareData; dims: Dimension[] }) {
+export function Portfolio({ data, dims, docs }: { data: CompareData; dims: Dimension[]; docs: DocSummary[] }) {
   return (
     <>
+      <Insights data={data} dims={dims} docs={docs} />
       <div className="panel table-wrap">
         <table className="compare">
           <thead>
