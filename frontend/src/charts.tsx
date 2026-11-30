@@ -12,10 +12,9 @@ const ORDINAL = ['#ada0ea', '#8a78d8', '#6a58c8', '#4a3ab0', '#2c1f78']
 const SURFACE = '#fbfaf7'
 const AXIS = { stroke: '#cfcac0', tick: { fontSize: 11, fill: '#6b6b6b' } }
 
-type View = 'map' | 'breakdown' | 'compare' | 'gaps'
+type View = 'map' | 'compare' | 'gaps'
 const VIEWS: { id: View; label: string; question: string }[] = [
   { id: 'map', label: 'Portfolio map', question: 'Which projects are ready to scale?' },
-  { id: 'breakdown', label: 'Score breakdown', question: 'Why does each project rank where it does?' },
   { id: 'compare', label: 'Compare projects', question: 'How do selected projects differ?' },
   { id: 'gaps', label: 'Portfolio gaps', question: 'Where is the portfolio weak as a whole?' },
 ]
@@ -52,7 +51,6 @@ export function ChartPanel({ data, dims }: { data: CompareData; dims: Dimension[
         <span className="viz-q">{active.question}</span>
       </div>
       {view === 'map' && <MapView rows={rows} />}
-      {view === 'breakdown' && <BreakdownView rows={rows} dims={dims} />}
       {view === 'compare' && <CompareView rows={rows} dims={dims} />}
       {view === 'gaps' && <GapsView rows={rows} dims={dims} data={data} />}
     </div>
@@ -113,58 +111,6 @@ function MapView({ rows }: { rows: Row[] }) {
         <p className="caption">Each dot is a project, numbered by overall rank; larger dots score higher overall. The shaded corner is the usual investor shortlist: working technology with a visible market.</p>
         <ol className="rank-key">{rows.map((r) => <li key={String(r.doc_id)}><span className="rk">{r.rank}</span>{r.title}</li>)}</ol>
       </div>
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// 2. Score breakdown: overall = sum(weight x score), stacked by dimension
-// ---------------------------------------------------------------------------
-
-function BreakdownView({ rows, dims }: { rows: Row[]; dims: Dimension[] }) {
-  // Hover a legend item or a segment to follow one dimension across the portfolio.
-  const [focus, setFocus] = useState<string | null>(null)
-  const [hover, setHover] = useState<{ row: string; dim: string } | null>(null)
-  const MAX = 5
-  return (
-    <div className="viz-body single">
-      <div className="viz-legend interactive" onMouseLeave={() => setFocus(null)}>
-        {dims.map((d, i) => (
-          <button key={d.id} className={focus && focus !== d.id ? 'dim' : ''} onMouseEnter={() => setFocus(d.id)} onFocus={() => setFocus(d.id)} onBlur={() => setFocus(null)}>
-            <i style={{ background: SERIES[i] }} />{d.name} <span className="w">{Math.round(d.weight * 100)}%</span>
-          </button>
-        ))}
-      </div>
-      <div className="bd" onMouseLeave={() => { setFocus(null); setHover(null) }}>
-        {rows.map((r) => {
-          const id = String(r.doc_id)
-          return (
-            <div key={id} className="bd-row">
-              <div className="bd-label">
-                <span className="rk">{r.rank}</span>
-                <span className="bd-title" title={String(r.title)}>{String(r.title)}</span>
-                <span className="bd-total">{Number(r.overall).toFixed(2)}</span>
-              </div>
-              <div className="bd-track">
-                {dims.map((d, i) => {
-                  const score = Number(r[d.id]), part = score * d.weight
-                  const on = hover?.row === id && hover.dim === d.id
-                  return (
-                    <span key={d.id}
-                      className={`bd-seg ${focus && focus !== d.id ? 'dim' : ''}`}
-                      style={{ width: `${(part / MAX) * 100}%`, background: SERIES[i] }}
-                      onMouseEnter={() => { setFocus(d.id); setHover({ row: id, dim: d.id }) }}>
-                      {on && <span className="bd-tip"><b>{d.name}</b><br />{score} × {d.weight} = {part.toFixed(2)}</span>}
-                    </span>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
-        <div className="bd-scale"><span /><div>{[0, 1, 2, 3, 4, 5].map((t) => <i key={t} style={{ left: `${t * 20}%` }}>{t}</i>)}</div></div>
-      </div>
-      <p className="caption">Each bar is the overall score (max 5) split into what each dimension contributed: score × weight. Change a weight in <code>config/rubric.yaml</code> and the bars and the ranking change with no new model call.</p>
     </div>
   )
 }
