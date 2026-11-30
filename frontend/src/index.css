@@ -362,3 +362,14 @@ section.step.is-locked .badge { background: var(--paper); }
 .ins-next { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 13px; }
 .ins-foot { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); }
 @media (max-width: 860px) { .insights, .ins-grid { grid-template-columns: 1fr; } }
+
+/* step 05: compact export list */
+.profiles-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; padding: 12px 18px 6px; }
+.profile-list { list-style: none; margin: 0; padding: 0 18px 10px; }
+.profile-list a { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; font-size: 13.5px; }
+.profile-list li:last-child a { border-bottom: 0; }
+.profile-list a:hover { background: var(--lav-soft); }
+.pl-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-score { font: 600 13px var(--mono); }
+.pl-open { font-size: 12.5px; color: var(--lav-ink); width: 56px; text-align: right; }
+.profiles-head .hint { font-size: 12.5px; color: var(--muted); }

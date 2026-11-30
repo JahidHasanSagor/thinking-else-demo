@@ -344,19 +344,35 @@ export default function App() {
           i: 4, heading: 'Take it with you.', src: 'report.py · Jinja2 · openpyxl',
           desc: 'A one-page profile per project for a funder, and the full portfolio as a spreadsheet for further analysis.',
           children: assessed.length === 0 ? <div className="locked">Nothing scored yet.</div> : (
-            <div className="panel exports">
-              <div className="left">
-                <a className="btn" href="/api/export/portfolio.xlsx">Portfolio as Excel</a>
-                <a className="btn ghost" href="/api/export/portfolio.csv">Portfolio as CSV</a>
+            <div className="panel">
+              <div className="toolbar">
+                <span className="hint">Whole portfolio as a spreadsheet</span>
+                <div className="run">
+                  <a className="btn xs" href="/api/export/portfolio.xlsx">↓ Excel</a>
+                  <a className="btn xs ghost" href="/api/export/portfolio.csv">↓ CSV</a>
+                </div>
               </div>
-              <div className="right">
-                <div className="eyebrow">One-page project profiles</div>
-                <ul>
-                  {assessed.map((d) => (
-                    <li key={d.id}><span className="arrow">↗</span><a href={`/api/documents/${d.id}/report.html`} target="_blank">{displayTitle(d)}</a></li>
-                  ))}
-                </ul>
+              <div className="profiles-head">
+                <span className="eyebrow">One-page project profiles</span>
+                <span className="hint">Printable report per project: scores, reasoning, evidence, risks. Print to PDF from the browser.</span>
               </div>
+              <ul className="profile-list">
+                {[...assessed]
+                  .sort((x, y) => (y.assessment!.overall - x.assessment!.overall))
+                  .map((d) => {
+                    const rank = compare?.rows.find((r) => r.doc_id === d.id)?.rank
+                    return (
+                      <li key={d.id}>
+                        <a href={`/api/documents/${d.id}/report.html`} target="_blank">
+                          <span className="rk">{rank ?? '–'}</span>
+                          <span className="pl-title" title={displayTitle(d)}>{displayTitle(d)}</span>
+                          <span className="pl-score">{d.assessment!.overall.toFixed(2)}</span>
+                          <span className="pl-open">Open ↗</span>
+                        </a>
+                      </li>
+                    )
+                  })}
+              </ul>
             </div>
           ),
         })}
