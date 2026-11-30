@@ -1,14 +1,12 @@
 import { useMemo, useState } from 'react'
 import {
-  Bar, BarChart, CartesianGrid, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceArea,
+  CartesianGrid, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceArea,
   ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import type { CompareData, Dimension } from './types'
 
 // Categorical palette for the six dimensions (validated: CVD-separable, fixed order).
 const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17']
-// Ordinal ramp for scores 1..5 (validated: one hue, light to dark, light end clears the surface).
-const ORDINAL = ['#ada0ea', '#8a78d8', '#6a58c8', '#4a3ab0', '#2c1f78']
 const SURFACE = '#fbfaf7'
 const AXIS = { stroke: '#cfcac0', tick: { fontSize: 11, fill: '#6b6b6b' } }
 
@@ -16,19 +14,11 @@ type View = 'map' | 'compare' | 'gaps'
 const VIEWS: { id: View; label: string; question: string }[] = [
   { id: 'map', label: 'Portfolio map', question: 'Which projects are ready to scale?' },
   { id: 'compare', label: 'Compare projects', question: 'How do selected projects differ?' },
-  { id: 'gaps', label: 'Portfolio gaps', question: 'Where is the portfolio weak as a whole?' },
+  { id: 'gaps', label: 'Portfolio gaps', question: 'Which dimensions does the portfolio score lowest on?' },
 ]
 
 const shortName = (d: Dimension) => d.name.split(' ')[0].replace('Technology', 'Maturity').replace('Team', 'Team & IP')
 const clip = (s: string, n = 34) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
-
-function Legend({ items }: { items: { label: string; color: string }[] }) {
-  return (
-    <div className="viz-legend">
-      {items.map((i) => <span key={i.label}><i style={{ background: i.color }} />{i.label}</span>)}
-    </div>
-  )
-}
 
 function Tip({ children }: { children: React.ReactNode }) {
   return <div className="tip">{children}</div>
@@ -52,7 +42,7 @@ export function ChartPanel({ data, dims }: { data: CompareData; dims: Dimension[
       </div>
       {view === 'map' && <MapView rows={rows} />}
       {view === 'compare' && <CompareView rows={rows} dims={dims} />}
-      {view === 'gaps' && <GapsView rows={rows} dims={dims} data={data} />}
+      {view === 'gaps' && <GapsView rows={rows} dims={dims} />}
     </div>
   )
 }
@@ -181,47 +171,33 @@ function CompareView({ rows, dims }: { rows: Row[]; dims: Dimension[] }) {
 // 4. Portfolio gaps: distribution of scores per dimension
 // ---------------------------------------------------------------------------
 
-function GapsView({ rows, dims, data }: { rows: Row[]; dims: Dimension[]; data: CompareData }) {
-  const bars = dims.map((d) => {
-    const o: Record<string, number | string> = { name: d.name, mean: data.stats.find((s) => s.id === d.id)?.mean ?? 0 }
-    for (let s = 1; s <= 5; s++) o[`s${s}`] = rows.filter((r) => Number(r[d.id]) === s).length
-    return o
-  })
-  const sorted = [...data.stats].sort((a, b) => a.mean - b.mean)
-  const weakest = sorted[0], strongest = sorted[sorted.length - 1]
+function GapsView({ rows, dims }: { rows: Row[]; dims: Dimension[] }) {
+  const n = rows.length
+  const items = dims.map((d) => {
+    const scores = rows.map((r) => Number(r[d.id]))
+    const mean = scores.reduce((a, b) => a + b, 0) / Math.max(1, n)
+    return { d, mean, strong: scores.filter((x) => x >= 4).length }
+  }).sort((a, b) => a.mean - b.mean)
+  const weakest = items[0]
+  const level = (m: number) => (m < 2 ? 'gap' : m < 3 ? 'mid' : 'ok')
   return (
-    <div className="viz-body">
-      <div className="viz-chart">
-        <Legend items={ORDINAL.map((c, i) => ({ label: `Score ${i + 1}`, color: c }))} />
-        <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={bars} layout="vertical" margin={{ top: 4, right: 20, bottom: 20, left: 0 }} barCategoryGap={8}>
-            <CartesianGrid stroke="#ecebe7" horizontal={false} />
-            <XAxis type="number" domain={[0, rows.length]} allowDecimals={false} {...AXIS}
-              label={{ value: 'Number of projects', position: 'bottom', offset: 4, fill: '#3a3a3a', fontSize: 12 }} />
-            <YAxis type="category" dataKey="name" width={170} {...AXIS} tick={{ fontSize: 12, fill: '#111' }} />
-            <Tooltip cursor={{ fill: 'rgba(74,58,176,.06)' }} content={({ payload }) => {
-              const p = payload?.[0]?.payload
-              return p ? <Tip><b>{p.name}</b> · mean {Number(p.mean).toFixed(1)}{[1, 2, 3, 4, 5].map((s) => <div key={s}><i className="sw" style={{ background: ORDINAL[s - 1] }} />score {s}: {p[`s${s}`]} project{p[`s${s}`] === 1 ? '' : 's'}</div>)}</Tip> : null
-            }} />
-            {ORDINAL.map((c, i) => (
-              <Bar key={i} dataKey={`s${i + 1}`} stackId="d" fill={c} stroke={SURFACE} strokeWidth={2} radius={i === 4 ? [0, 4, 4, 0] : 0} />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
+    <div className="viz-body single">
+      {weakest && (
+        <p className="gap-headline">
+          Biggest gap: <b>{weakest.d.name}</b>, average <b>{weakest.mean.toFixed(1)}</b> out of 5 across {n} projects.
+        </p>
+      )}
+      <div className="gaps">
+        {items.map(({ d, mean, strong }) => (
+          <div key={d.id} className={`gap-row ${level(mean)}`}>
+            <div className="gap-name">{d.name}{level(mean) === 'gap' && <span className="gap-tag">Gap</span>}</div>
+            <div className="gap-track"><i style={{ width: `${(mean / 5) * 100}%` }} /></div>
+            <div className="gap-val"><b>{mean.toFixed(1)}</b> / 5</div>
+            <div className="gap-note">{strong} of {n} project{n === 1 ? '' : 's'} score 4 or higher</div>
+          </div>
+        ))}
       </div>
-      <div className="viz-side">
-        <div className="stat">
-          <span className="stat-label">Weakest dimension</span>
-          <span className="stat-value">{weakest?.name}</span>
-          <span className="stat-sub">portfolio mean {weakest?.mean.toFixed(1)} / 5</span>
-        </div>
-        <div className="stat">
-          <span className="stat-label">Strongest dimension</span>
-          <span className="stat-value">{strongest?.name}</span>
-          <span className="stat-sub">portfolio mean {strongest?.mean.toFixed(1)} / 5</span>
-        </div>
-        <p className="caption">Dark bars are strong scores, light bars weak ones. A dimension that is light across the board points to what the whole portfolio, or the documents describing it, is missing.</p>
-      </div>
+      <p className="caption">Average score per rubric dimension, weakest first. A low average across the whole portfolio usually means the documents do not give evidence for it, which is a question to ask the applicants.</p>
     </div>
   )
 }
