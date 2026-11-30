@@ -1,11 +1,7 @@
 import { useState } from 'react'
-import {
-  CartesianGrid, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceArea, ResponsiveContainer,
-  Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
-} from 'recharts'
+import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer } from 'recharts'
+import { ChartPanel } from './charts'
 import type { Claim, CompareData, Dimension, DocSummary, Grounding, Rubric, RunMeta } from './types'
-
-const INK = '#111111'
 
 // EU Technology Readiness Levels, short labels for display next to the number.
 export const TRL_LABEL: Record<number, string> = {
@@ -247,14 +243,6 @@ export function ScoreRow({ doc, dims, onRerun, busy }: { doc: DocSummary; dims: 
 // ---------------------------------------------------------------------------
 
 export function Portfolio({ data, dims }: { data: CompareData; dims: Dimension[] }) {
-  // Integer scores overlap on the map; a small deterministic offset separates them.
-  const pts = data.rows.map((r, i) => ({
-    x: Number(r.tech_maturity) + ((i % 3) - 1) * 0.09,
-    y: Number(r.market_potential) + ((Math.floor(i / 3) % 3) - 1) * 0.09,
-    z: Number(r.overall),
-    rank: r.rank,
-    title: String(r.title),
-  }))
   return (
     <>
       <div className="panel table-wrap">
@@ -290,33 +278,7 @@ export function Portfolio({ data, dims }: { data: CompareData; dims: Dimension[]
         </table>
       </div>
 
-      <div className="panel panel-pad figure">
-        <div>
-          <h3>Maturity against market potential</h3>
-          <ResponsiveContainer width="100%" height={340}>
-            <ScatterChart margin={{ top: 10, right: 16, bottom: 34, left: 4 }}>
-              <ReferenceArea x1={3} x2={5.5} y1={3} y2={5.5} fill="#cfc6f5" fillOpacity={0.35} stroke="none" />
-              <CartesianGrid stroke="#ecebe7" />
-              <XAxis type="number" dataKey="x" domain={[0.5, 5.5]} ticks={[1, 2, 3, 4, 5]} stroke="#111"
-                label={{ value: 'Technology maturity', position: 'bottom', offset: 14, fill: '#3a3a3a', fontSize: 12 }} />
-              <YAxis type="number" dataKey="y" domain={[0.5, 5.5]} ticks={[1, 2, 3, 4, 5]} stroke="#111"
-                label={{ value: 'Market potential', angle: -90, position: 'insideLeft', fill: '#3a3a3a', fontSize: 12 }} />
-              <ZAxis type="number" dataKey="z" range={[50, 420]} />
-              <Tooltip cursor={false} content={({ payload }) => payload?.[0] ? (
-                <div className="tip"><b>{payload[0].payload.rank}. {payload[0].payload.title}</b><br />overall {payload[0].payload.z.toFixed(2)}</div>
-              ) : null} />
-              <Scatter data={pts} fill={INK} fillOpacity={0.75} />
-            </ScatterChart>
-          </ResponsiveContainer>
-        </div>
-        <div>
-          <p className="caption">
-            Each mark is one project; area scales with the weighted overall score. The shaded quadrant holds projects that are both
-            technically mature and have a demonstrated market, the usual shortlist for an investor.
-          </p>
-          <ol>{data.rows.slice(0, 3).map((r) => <li key={String(r.doc_id)}>{r.title}</li>)}</ol>
-        </div>
-      </div>
+      <ChartPanel data={data} dims={dims} />
     </>
   )
 }
