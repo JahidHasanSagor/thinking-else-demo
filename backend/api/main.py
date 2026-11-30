@@ -7,11 +7,14 @@ without us writing any threading code.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
+import time
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -24,6 +27,53 @@ from core.schemas import AssessmentResult, ExtractionResult
 
 app = FastAPI(title="Research Innovation Potential Assessor (demo)")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"], allow_headers=["*"])
+
+# Passcode gate: set APP_PASSCODE to require it for every /api call. Unset (local dev, tests) = open.
+# The cookie holds a hash of the passcode, so changing the passcode signs everyone out.
+_GATE_COOKIE = "app_gate"
+_GATE_OPEN = {"/api/session", "/api/session/unlock"}
+
+
+def _gate_token() -> str | None:
+    code = os.environ.get("APP_PASSCODE")
+    return hashlib.sha256(f"innovation-assessor:{code}".encode()).hexdigest() if code else None
+
+
+def _unlocked(request: Request) -> bool:
+    token = _gate_token()
+    return token is None or hmac.compare_digest(request.cookies.get(_GATE_COOKIE, ""), token)
+
+
+@app.middleware("http")
+async def passcode_gate(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and path not in _GATE_OPEN and not _unlocked(request):
+        return JSONResponse({"detail": "Passcode required"}, status_code=401)
+    return await call_next(request)
+
+
+class Unlock(BaseModel):
+    passcode: str
+
+
+@app.get("/api/session")
+def session(request: Request):
+    return {"required": _gate_token() is not None, "unlocked": _unlocked(request)}
+
+
+@app.post("/api/session/unlock")
+def unlock(body: Unlock, request: Request):
+    token = _gate_token()
+    if token is None:
+        return {"unlocked": True}
+    given = hashlib.sha256(f"innovation-assessor:{body.passcode}".encode()).hexdigest()
+    if not hmac.compare_digest(given, token):
+        time.sleep(1)  # slows down guessing
+        raise HTTPException(401, "Wrong passcode")
+    r = JSONResponse({"unlocked": True})
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    r.set_cookie(_GATE_COOKIE, token, max_age=30 * 24 * 3600, httponly=True, samesite="lax", secure=https)
+    return r
 
 
 def _extraction(doc_id: str) -> ExtractionResult | None:

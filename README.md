@@ -50,6 +50,10 @@ cp .env.example .env          # add your ANTHROPIC_API_KEY
 Open http://localhost:5173 → **Load 8 samples** (real arXiv abstracts) → **Extract** in step 02 →
 **Score** in step 03.
 
+**Deploying** (for example on Railway): the root `Dockerfile` builds the page and serves it with the API
+from one service. Set `APP_PASSCODE` to require a passcode before anything loads; every `/api` call is
+checked on the server. Unset (local use) means no passcode.
+
 Tests (offline, no API cost): `cd backend && .venv/bin/python -m pytest -q`
 
 ## Architecture

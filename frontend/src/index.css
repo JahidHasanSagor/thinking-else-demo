@@ -407,3 +407,17 @@ footer .maint .danger { color: var(--bad); }
 @media (max-width: 1100px) { .stepper .st-label { display: none; } .stepper .st.active .st-label { display: inline; } }
 @media (max-width: 760px) { .stepper .st { padding: 5px 4px; } .stepper .link { width: 10px; margin-left: -4px; margin-right: 2px; } .conn .spend { display: none; } }
 @media (max-width: 600px) { .topnav.stepper { display: none; } .ring { margin-left: auto; } }
+
+/* passcode gate */
+.gate { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+.gate-card { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--rule); padding: 32px 28px; display: grid; gap: 10px; }
+.gate-mark { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--lav-soft); color: var(--lav-ink); margin-bottom: 6px; }
+.gate h1 { font: 700 22px/1.2 var(--display); letter-spacing: -.01em; margin: 0; }
+.gate p { margin: 0 0 8px; color: var(--ink-2); font-size: 14px; }
+.gate label { font-size: 13px; font-weight: 500; }
+.gate input { font: 16px var(--sans); padding: 12px 14px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); }
+.gate input:focus { outline: 2px solid var(--lav-ink); outline-offset: -1px; border-color: var(--lav-ink); }
+.gate input[aria-invalid="true"] { border-color: #c0392b; }
+.gate .gate-err { color: #c0392b; margin: 0; font-size: 13px; }
+.gate .btn { justify-content: center; margin-top: 6px; }
+.gate .btn:disabled { opacity: .5; cursor: default; }

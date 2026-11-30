@@ -139,3 +139,17 @@ def test_usage_ledger_survives_cache_clear_and_reset():
     c.post("/api/maintenance/reset")
     after = c.get("/api/usage").json()
     assert after["cost_usd"] == pytest.approx(before + 0.014)
+
+
+def test_passcode_gate(monkeypatch):
+    from fastapi.testclient import TestClient
+    from api.main import app
+    monkeypatch.setenv("APP_PASSCODE", "s3cret")
+    c = TestClient(app)
+    assert c.get("/api/session").json() == {"required": True, "unlocked": False}
+    assert c.get("/api/status").status_code == 401
+    assert c.post("/api/session/unlock", json={"passcode": "nope"}).status_code == 401
+    assert c.post("/api/session/unlock", json={"passcode": "s3cret"}).status_code == 200
+    assert c.get("/api/status").status_code == 200  # cookie set by unlock
+    monkeypatch.delenv("APP_PASSCODE")
+    assert TestClient(app).get("/api/status").status_code == 200  # no passcode configured = open
