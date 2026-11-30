@@ -105,3 +105,28 @@ def cache_put(key: str, response: str, input_tokens: int, output_tokens: int, la
             "INSERT OR REPLACE INTO llm_cache (key, response, input_tokens, output_tokens, latency_s) VALUES (?,?,?,?,?)",
             (key, response, input_tokens, output_tokens, latency_s),
         )
+
+
+# --- workspace maintenance ----------------------------------------------------
+
+def delete_outdated_assessments(current_version: str) -> int:
+    """Delete assessments scored under a rubric version other than the current one."""
+    with conn() as c:
+        rows = c.execute("SELECT doc_id, data FROM results WHERE kind='assessment'").fetchall()
+        old = [r["doc_id"] for r in rows if json.loads(r["data"]).get("rubric_version") != current_version]
+        c.executemany("DELETE FROM results WHERE doc_id=? AND kind='assessment'", [(d,) for d in old])
+    return len(old)
+
+
+def clear_cache() -> int:
+    with conn() as c:
+        return c.execute("DELETE FROM llm_cache").rowcount
+
+
+def reset_workspace() -> int:
+    """Delete every document and result. The LLM cache is kept so re-adding samples is free."""
+    with conn() as c:
+        n = c.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+        c.execute("DELETE FROM results")
+        c.execute("DELETE FROM documents")
+    return n

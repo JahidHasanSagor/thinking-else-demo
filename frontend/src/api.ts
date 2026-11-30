@@ -38,6 +38,10 @@ export const api = {
   extract: (id: string, refresh = false) => post<DocSummary>(`/documents/${id}/extract?refresh=${refresh}`),
   assess: (id: string, refresh = false) => post<DocSummary>(`/documents/${id}/assess?refresh=${refresh}`),
   compare: () => req<CompareData>('/compare'),
+  maintenance: () => req<{ documents: number; outdated_assessments: number; cached_calls: number }>('/maintenance'),
+  clearOutdated: () => post<{ deleted: number }>('/maintenance/outdated'),
+  clearCache: () => post<{ deleted: number }>('/maintenance/cache'),
+  resetWorkspace: () => post<{ deleted: number }>('/maintenance/reset'),
 }
 
 /** Run async tasks with a concurrency limit (the backend handles them in parallel threads). */

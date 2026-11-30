@@ -61,6 +61,7 @@ export interface DocSummary {
   pages: number | null
   extraction: ExtractionResult | null
   assessment: AssessmentResult | null
+  outdated_rubric: string | null
 }
 
 export interface Dimension {

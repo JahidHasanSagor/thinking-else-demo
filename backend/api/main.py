@@ -47,10 +47,14 @@ def _doc_or_404(doc_id: str):
 
 
 def _summary(doc) -> dict:
+    stored = store.get_result(doc.id, "assessment")
     return {
         **doc.model_dump(exclude={"text"}),
         "extraction": (e.model_dump() if (e := _extraction(doc.id)) else None),
         "assessment": (a.model_dump() if (a := _assessment(doc.id)) else None),
+        # Rubric version of a hidden, outdated assessment, so the UI can explain why it needs re-scoring.
+        "outdated_rubric": stored["rubric_version"]
+        if stored and stored.get("rubric_version") != rubric()["version"] else None,
     }
 
 
@@ -200,3 +204,30 @@ def profile_report(doc_id: str):
     if not (ex and a):
         raise HTTPException(409, "extract and score this document first")
     return report.profile_html(doc, ex, a)
+
+
+# --- workspace maintenance (footer) ---------------------------------------------
+
+@app.get("/api/maintenance")
+def maintenance_info():
+    docs = store.list_documents()
+    outdated = sum(1 for d in docs if (r := store.get_result(d.id, "assessment"))
+                   and r.get("rubric_version") != rubric()["version"])
+    with store.conn() as c:
+        cached = c.execute("SELECT COUNT(*) FROM llm_cache").fetchone()[0]
+    return {"documents": len(docs), "outdated_assessments": outdated, "cached_calls": cached}
+
+
+@app.post("/api/maintenance/outdated")
+def maintenance_outdated():
+    return {"deleted": store.delete_outdated_assessments(rubric()["version"])}
+
+
+@app.post("/api/maintenance/cache")
+def maintenance_cache():
+    return {"deleted": store.clear_cache()}
+
+
+@app.post("/api/maintenance/reset")
+def maintenance_reset():
+    return {"deleted": store.reset_workspace()}

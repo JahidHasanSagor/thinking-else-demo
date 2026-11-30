@@ -105,3 +105,25 @@ def test_api_end_to_end():
 def test_short_text_rejected():
     c = TestClient(app)
     assert c.post("/api/documents/text", json={"title": "x", "text": "too short"}).status_code == 400
+
+
+def test_outdated_rubric_scores_hidden_then_cleared():
+    from core import store
+
+    c = TestClient(app)
+    doc_id = c.post("/api/documents/text", json={"title": "Old rubric", "text": DOC + " Scored long ago."}).json()["added"][0]
+    c.post(f"/api/documents/{doc_id}/extract")
+    a = c.post(f"/api/documents/{doc_id}/assess").json()["assessment"]
+    store.save_result(doc_id, "assessment", a | {"rubric_version": "0.0-old"})
+
+    doc = next(d for d in c.get("/api/documents").json() if d["id"] == doc_id)
+    assert doc["assessment"] is None and doc["outdated_rubric"] == "0.0-old"
+    assert c.get("/api/maintenance").json()["outdated_assessments"] >= 1
+
+    assert c.post("/api/maintenance/outdated").json()["deleted"] >= 1
+    doc = next(d for d in c.get("/api/documents").json() if d["id"] == doc_id)
+    assert doc["outdated_rubric"] is None and doc["extraction"] is not None  # extraction kept
+
+    assert c.post("/api/maintenance/cache").json()["deleted"] >= 1
+    assert c.post("/api/maintenance/reset").json()["deleted"] >= 1
+    assert c.get("/api/documents").json() == []

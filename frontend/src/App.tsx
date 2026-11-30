@@ -32,11 +32,28 @@ export default function App() {
   const [backendDown, setBackendDown] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const [maint, setMaint] = useState<{ documents: number; outdated_assessments: number; cached_calls: number } | null>(null)
+  const [maintMsg, setMaintMsg] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     setDocs(await api.documents())
     setCompare(await api.compare())
+    setMaint(await api.maintenance())
   }, [])
+
+  // Footer workspace actions. Each asks for confirmation; none can be undone.
+  const maintain = async (label: string, question: string, fn: () => Promise<{ deleted: number }>, unit: string) => {
+    if (!window.confirm(question)) return
+    try {
+      const r = await fn()
+      setMaintMsg(`${label}: ${r.deleted} ${unit} removed.`)
+      setCollapsed({})
+      await refresh()
+    } catch (e) {
+      setMaintMsg(`${label} failed: ${(e as Error).message}`)
+    }
+    setTimeout(() => setMaintMsg(null), 5000)
+  }
 
   useEffect(() => {
     Promise.all([api.status(), api.rubric()])
@@ -316,6 +333,16 @@ export default function App() {
                   </div>
                 )}
               </div>
+              {(() => {
+                const old = notScored.filter((d) => d.outdated_rubric)
+                return old.length > 0 && (
+                  <div className="rubric-note">
+                    <b>Rubric updated to v{rubric.version}.</b> {old.length} project{old.length === 1 ? ' was' : 's were'} scored
+                    with v{old[0].outdated_rubric}. Those scores are hidden so old and new results are never mixed; score again to
+                    update the ranking, charts and reports. Extraction does not need to re-run.
+                  </div>
+                )
+              })()}
               <RubricPanel rubric={rubric} />
               {notScored.map((d) => (
                 <PendingRow key={d.id} title={displayTitle(d)} verb="Score" running={busy[d.id] === 'assess'}
@@ -379,6 +406,24 @@ export default function App() {
       </main>
 
       <footer>
+        <div className="wrap maint">
+          <span className="eyebrow">Workspace</span>
+          <button className="text-btn" disabled={!maint?.outdated_assessments || working > 0}
+            title="Scores made with an older rubric version. They are already hidden; this deletes them."
+            onClick={() => maintain('Outdated scores', `Delete ${maint?.outdated_assessments} score(s) made with an older rubric? They are already hidden from the results.`, api.clearOutdated, 'scores')}>
+            Delete outdated scores ({maint?.outdated_assessments ?? 0})
+          </button>
+          <button className="text-btn" disabled={!maint?.cached_calls || working > 0}
+            title="Saved model responses. Clearing means the next run calls Claude again and costs money."
+            onClick={() => maintain('Model cache', `Clear ${maint?.cached_calls} saved model responses? Re-running a step afterwards calls Claude again and costs API credit. Existing results stay.`, api.clearCache, 'cached responses')}>
+            Clear model cache ({maint?.cached_calls ?? 0})
+          </button>
+          <button className="text-btn danger" disabled={!maint?.documents || working > 0}
+            onClick={() => maintain('Reset', `Delete all ${maint?.documents} documents and their profiles and scores? This cannot be undone. The model cache is kept, so re-adding the same documents is free.`, api.resetWorkspace, 'documents')}>
+            Reset workspace
+          </button>
+          {maintMsg && <span className="maint-msg">{maintMsg}</span>}
+        </div>
         <div className="wrap">
           <span>Independent interview prototype. Not an Else Thinking product.</span>
           <span>Scores are model-generated against an illustrative rubric and need human review.</span>
