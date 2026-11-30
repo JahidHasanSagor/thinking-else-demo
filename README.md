@@ -1,27 +1,54 @@
-# Research Innovation Potential Assessor (demo MVP)
+# Research Innovation Potential Assessor
 
-Upload research project documents → an LLM extracts an evidence-backed profile → scores it
-against a configurable rubric → compare the portfolio → export.
+A working demo, built for my Data & AI trainee interview, that assesses the innovation potential of
+research projects with AI in a way people can check.
 
-> The rubric in `config/rubric.yaml` is **my illustrative assumption**, not any company's methodology.
+Upload research documents → Claude extracts an evidence-backed profile → scores it against a
+configurable rubric → compare the portfolio → export reports. Every claim is backed by a quote from
+the source document, and every quote is checked against the source.
 
-## Run
+> **Independent prototype.** Not affiliated with or endorsed by Else Thinking, and it does not use their
+> data, branding or methodology. The rubric in `config/rubric.yaml` is **my illustrative assumption**.
 
+## What it does
+
+| Step | What happens |
+|---|---|
+| **01 Ingest** | Upload PDF, TXT or Markdown, or paste text. Duplicate documents are detected by content hash. |
+| **02 Extract** | LLM call 1: a structured profile (problem, solution, TRL, markets, team, IP, impact, risks), each field backed by a quote or marked "not stated". |
+| **03 Assess** | LLM call 2: 7 rubric dimensions scored 1–5 with reasons and evidence. Missing evidence scores 1. The overall score is a weighted sum computed in Python. |
+| **04 Compare** | Ranked portfolio, rule-based insight cards and next steps, plus three charts (portfolio map, compare projects, portfolio gaps), each exportable as PNG. |
+| **05 Report** | A printable one-page profile per project; the whole portfolio as Excel or CSV. |
+
+Throughout the app: a confidence badge per assessment, a cost and time estimate before each run, a
+running total of API spend, and a cache so re-runs are free.
+
+## Try it
+
+```bash
+git clone https://github.com/JahidHasanSagor/thinking-else-demo.git
+cd thinking-else-demo
+
+# first-time setup (needs Python 3.13, uv and Node 20+)
+cd backend && uv venv -p 3.13 .venv && uv pip install --python .venv/bin/python -r requirements.txt
+cd ../frontend && npm install && cd ..
+```
+
+**Without an API key (free, offline):**
+```bash
+LLM_PROVIDER=fake ./dev.sh    # keyword heuristics instead of Claude, clearly labelled "offline mode"
+```
+
+**With Claude** (about $0.10 per document on Claude Opus 5.5 at low effort):
 ```bash
 cp .env.example .env          # add your ANTHROPIC_API_KEY
 ./dev.sh                      # backend :8000 + frontend :5173
 ```
-Open http://localhost:5173 → **Load 8 sample projects** → **Extract** → **Score**.
 
-No key / no cost walkthrough: `LLM_PROVIDER=fake ./dev.sh` (keyword heuristics, clearly labelled "fake").
+Open http://localhost:5173 → **Load 8 samples** (real arXiv abstracts) → **Extract** in step 02 →
+**Score** in step 03.
 
-Tests (offline): `cd backend && .venv/bin/python -m pytest -q`
-
-First-time setup if `backend/.venv` or `frontend/node_modules` is missing:
-```bash
-cd backend && uv venv -p 3.13 .venv && uv pip install --python .venv/bin/python -r requirements.txt
-cd ../frontend && npm install
-```
+Tests (offline, no API cost): `cd backend && .venv/bin/python -m pytest -q`
 
 ## Architecture
 
@@ -48,7 +75,7 @@ flowchart LR
 | `prompts/*.md` | extraction and scoring prompts |
 | `backend/core/schemas.py` | Pydantic models (schema sent to the LLM + validation) |
 | `data/samples/` | 8 real arXiv abstracts (`scripts/fetch_arxiv_samples.py`) |
-| `data/gold_labels.csv` | **blank: fill with your own scores** for the evaluation step |
+| `data/gold_labels.csv` | blank template for hand-scored gold labels (evaluation step, not built yet) |
 
 ## Key design choices
 - **Two LLM calls** (extract, then score) so extraction and scoring errors can be measured separately.
@@ -64,5 +91,14 @@ flowchart LR
   scalability made domain-neutral. Results scored under an older rubric version are hidden, not mixed.
 - **Plain `def` endpoints**: FastAPI's thread pool runs documents in parallel with no threading code.
 
-## Not built yet
-Evaluation page (gold-set MAE / Spearman, consistency runs, disagreement view), demo script.
+## Limitations
+- Abstracts carry little evidence, so scores skew low; full project documents work better.
+- Novelty is judged only from the document's own comparison with prior work.
+- The rubric is an illustrative assumption, not a validated method; scores need human review.
+
+## Next steps
+- **Evaluation:** compare scores with hand-scored gold labels (`data/gold_labels.csv`): mean absolute
+  error, rank correlation, and consistency across repeated runs.
+- **Novelty against prior work:** search published research (for example OpenAlex) instead of relying
+  on the authors' own claims.
+- **Learning from past assessments:** retrieve similar, human-reviewed assessments as scoring examples.
