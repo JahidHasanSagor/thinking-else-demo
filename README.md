@@ -23,6 +23,8 @@ the source document, and every quote is checked against the source.
 Throughout the app: a confidence badge per assessment, a cost and time estimate before each run, a
 running total of API spend, and a cache so re-runs are free.
 
+**Stack:** Python 3.13 · FastAPI · Pydantic v2 · Anthropic SDK · pandas · SQLite · React 19 · TypeScript · Vite · recharts
+
 ## Try it
 
 ```bash
