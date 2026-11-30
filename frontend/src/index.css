@@ -383,27 +383,27 @@ footer .maint .text-btn:disabled { opacity: .4; cursor: default; }
 footer .maint .danger { color: var(--bad); }
 .maint-msg { font: 12px var(--mono); color: var(--lav-ink); }
 
-/* header stepper: badges fill as steps complete, connectors fill behind them, active step highlighted */
+/* header stepper: quiet, editorial. Done = small tinted check, current = underline, locked = muted */
 .topnav.stepper { gap: 0; align-items: center; }
-.stepper .st { position: relative; display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 999px; color: var(--ink-2); text-decoration: none; font-size: 13.5px; transition: background .2s, color .2s; }
-.stepper .st:hover { background: var(--lav-soft); color: var(--ink); }
-.stepper .link { width: 18px; height: 2px; margin-right: 6px; margin-left: -8px; background: var(--rule); border-radius: 1px; transition: background .4s; }
-.stepper .link.filled { background: var(--lav-ink); }
-.st-badge { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--rule); background: var(--card); font: 600 10.5px var(--mono); color: var(--muted); transition: background .3s, border-color .3s, color .3s; }
-.st.done .st-badge { background: var(--lav-ink); border-color: var(--lav-ink); color: #fff; animation: pop .35s ease-out; }
-.st.open .st-badge { border-color: var(--lav-ink); color: var(--lav-ink); }
-.st.lock { color: var(--muted); }
-.st.lock .st-badge { color: var(--muted); }
-.st.active { background: var(--ink); color: #fff; }
-.st.active .st-badge { border-color: #fff; }
-.st.active.open .st-badge, .st.active.lock .st-badge { background: transparent; color: #fff; }
-.st.active:hover { background: var(--ink); color: #fff; }
-.ring { position: relative; width: 34px; height: 34px; margin-left: 14px; flex: none; }
+.stepper .st { position: relative; display: flex; align-items: center; gap: 7px; padding: 8px 6px; color: var(--muted); text-decoration: none; font-size: 13.5px; transition: color .2s; }
+.stepper .st:hover { color: var(--ink); }
+.stepper .st::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 0; height: 2px; background: transparent; transition: background .2s; }
+.stepper .link { width: 16px; height: 1px; margin: 0 4px 0 -2px; background: var(--rule); transition: background .4s; }
+.stepper .link.filled { background: var(--s3); }
+.st-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--rule); background: transparent; font: 500 10px var(--mono); color: var(--muted); transition: background .3s, border-color .3s, color .3s; }
+.st.open, .st.done { color: var(--ink-2); }
+.st.open .st-badge { border-color: var(--ink-2); color: var(--ink-2); }
+.st.done .st-badge { background: var(--lav-soft); border-color: var(--s3); color: var(--lav-ink); font-size: 10px; animation: pop .35s ease-out; }
+.st.lock { color: #b3aea5; }
+.st.lock .st-badge { border-color: transparent; color: #b3aea5; }
+.st.active { color: var(--ink); }
+.st.active::after { background: var(--ink); }
+.ring { position: relative; width: 28px; height: 28px; margin-left: 16px; flex: none; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.ring-bg { fill: none; stroke: var(--s2); stroke-width: 3.5; }
-.ring-fg { fill: none; stroke: var(--lav-ink); stroke-width: 3.5; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
-.ring span { position: absolute; inset: 0; display: grid; place-items: center; font: 600 10px var(--mono); color: var(--ink); }
-.ring.full span { font-size: 14px; color: var(--lav-ink); }
+.ring-bg { fill: none; stroke: var(--rule); stroke-width: 2.5; }
+.ring-fg { fill: none; stroke: var(--lav-ink); stroke-width: 2.5; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.ring span { position: absolute; inset: 0; display: grid; place-items: center; font: 500 9px var(--mono); color: var(--ink-2); }
+.ring.full span { font-size: 11px; color: var(--lav-ink); }
 @media (max-width: 1100px) { .stepper .st-label { display: none; } .stepper .st.active .st-label { display: inline; } }
 @media (max-width: 760px) { .stepper .st { padding: 5px 4px; } .stepper .link { width: 10px; margin-left: -4px; margin-right: 2px; } .conn .spend { display: none; } }
 @media (max-width: 600px) { .topnav.stepper { display: none; } .ring { margin-left: auto; } }
